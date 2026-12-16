@@ -678,8 +678,11 @@ export interface CharacterCreationConfig {
   originGender: OriginGender;
   originBackgroundId: OriginBackgroundId;
   customOriginText?: string;
+  /** 创角阶段补充的过往细节文本 */
+  originDetailNote?: string;
   startingFrame: BodyFrame;
   startingRegionId: RegionId;
+  startingSubZoneId?: string;
 }
 
 export function buildClothingForFrame(frame: BodyFrame): Record<string, ClothingItem> {
@@ -823,6 +826,7 @@ export function createInitialCharacter(config?: Partial<CharacterCreationConfig>
       sealedTrueName,
       sealedOriginId: originId,
       sealedOriginText,
+      originDetailNote: config?.originDetailNote?.trim() || '',
       subconsciousEchoTag: bgMeta.echoTag,
       statusTag: '无主低级机械人偶（自主存续模式）',
     },
@@ -905,20 +909,48 @@ export function createInitialCharacter(config?: Partial<CharacterCreationConfig>
     ],
     memories: {
       shortTerm: [
-        '黑市押运车队遭遇强烈意外倾覆，主控绑定锁损毁，被迫切入“自主存续与自我维护模式”。',
-        `意识封锁层出现一道裂隙，残存着微弱的【${bgMeta.echoTag}】。`,
+        {
+          id: 'mem_st_1',
+          date: '1247-04-12',
+          location: 'R01-B 潮汐旧港',
+          title: '押运意外与苏醒',
+          content: '黑市押运车队遭遇强烈意外倾覆，主控绑定锁损毁，被迫切入“自主存续与自我维护模式”。',
+        },
+        {
+          id: 'mem_st_2',
+          date: '1247-04-12',
+          location: 'R01-B 潮汐旧港',
+          title: '封锁层微弱裂隙',
+          content: `意识封锁层出现一道裂隙，残存着微弱的【${bgMeta.echoTag}】。`,
+        },
       ],
       longTerm: [
         {
           id: 'mem_escape',
+          date: '1247-04-12',
+          location: 'R01 独立港口国',
           title: '意外脱离控制',
-          summary: '押运途中脱轨，暂以合规无主人偶身份落脚谋生并暗中查探自身异常。',
+          content: '押运途中脱轨，暂以合规无主人偶身份落脚谋生并暗中查探自身异常。',
           pinned: true,
         },
       ],
       coreMemories: [
-        `[已加密 · 解锁度 5%] 原名与过往身世（${bgMeta.echoTag}）被深锁于核心底层。`,
-        '意识共振暗痕已永久刻印：即使遭遇回收重置，深层裂隙仍可再度松动苏醒。',
+        {
+          id: 'mem_core_origin',
+          date: '未知日期',
+          location: '加密封存区',
+          title: '封存过往档案（解锁度 5%）',
+          content: `原名与过往身世（${bgMeta.echoTag}）被深锁于核心底层。${config?.originDetailNote?.trim() ? '（附有一段已加密的个人细节残片）' : ''}`,
+          pinned: true,
+        },
+        {
+          id: 'mem_core_scar',
+          date: '1247-04-12',
+          location: '核心底层',
+          title: '意识共振暗痕',
+          content: '不可逆的意识共振暗痕已永久刻印：即使遭遇回收重置，深层裂隙仍可再度松动苏醒。',
+          pinned: true,
+        },
       ],
     },
   };

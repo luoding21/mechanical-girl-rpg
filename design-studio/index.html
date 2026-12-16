@@ -1,0 +1,841 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>机械少女 RPG · 可视化前端设计工坊（独立可自定义样机）</title>
+  <style>
+    :root {
+      --bg-main: #0a0c12;
+      --bg-panel: #121623;
+      --panel-alpha: 0.88;
+      --panel-blur: 12px;
+      --accent-primary: #d4a84f;
+      --accent-secondary: #38bdf8;
+      --accent-danger: #f43f5e;
+      --text-main: #ebe4d6;
+      --text-muted: #94a3b8;
+      --border-radius: 12px;
+      --border-width: 1px;
+      --glow-strength: 0.25;
+      --font-display: 'Georgia', 'Songti SC', 'SimSun', serif;
+      --font-body: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+      --bg-image-opacity: 0.35;
+      --char-scale: 1;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background-color: var(--bg-main);
+      color: var(--text-main);
+      font-family: var(--font-body);
+      min-height: 100vh;
+      overflow-x: hidden;
+      position: relative;
+    }
+
+    /* 动态导入的全局背景底图 */
+    #custom-bg-layer {
+      position: fixed;
+      inset: 0;
+      background-size: cover;
+      background-position: center;
+      opacity: var(--bg-image-opacity);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* 可切换材质暗纹层 */
+    #pattern-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 1;
+    }
+    body[data-pattern="grid"] #pattern-layer {
+      background-image:
+        linear-gradient(color-mix(in srgb, var(--accent-primary) 7%, transparent) 1px, transparent 1px),
+        linear-gradient(90deg, color-mix(in srgb, var(--accent-primary) 7%, transparent) 1px, transparent 1px);
+      background-size: 36px 36px;
+    }
+    body[data-pattern="radial"] #pattern-layer {
+      background-image:
+        radial-gradient(circle at 20% 20%, color-mix(in srgb, var(--accent-primary) 14%, transparent), transparent 45%),
+        radial-gradient(circle at 80% 80%, color-mix(in srgb, var(--accent-secondary) 12%, transparent), transparent 45%);
+    }
+    body[data-pattern="diagonal"] #pattern-layer {
+      background-image: repeating-linear-gradient(
+        -45deg,
+        color-mix(in srgb, var(--accent-primary) 4%, transparent) 0,
+        color-mix(in srgb, var(--accent-primary) 4%, transparent) 2px,
+        transparent 2px,
+        transparent 16px
+      );
+    }
+
+    /* 通用设计面板 */
+    .ui-panel {
+      background: color-mix(in srgb, var(--bg-panel) calc(var(--panel-alpha) * 100%), transparent);
+      backdrop-filter: blur(var(--panel-blur));
+      border: var(--border-width) solid color-mix(in srgb, var(--accent-primary) 42%, transparent);
+      border-radius: var(--border-radius);
+      box-shadow:
+        0 10px 30px rgba(0, 0, 0, 0.45),
+        0 0 calc(26px * var(--glow-strength)) color-mix(in srgb, var(--accent-primary) 22%, transparent);
+      transition: all 0.2s ease;
+    }
+
+    .ui-btn {
+      background: linear-gradient(
+        180deg,
+        color-mix(in srgb, var(--accent-primary) 26%, transparent),
+        color-mix(in srgb, var(--accent-primary) 14%, transparent)
+      );
+      border: 1px solid color-mix(in srgb, var(--accent-primary) 65%, transparent);
+      color: var(--text-main);
+      border-radius: calc(var(--border-radius) * 0.65);
+      padding: 8px 16px;
+      font-size: 13px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    .ui-btn:hover {
+      background: color-mix(in srgb, var(--accent-primary) 38%, transparent);
+      box-shadow: 0 0 16px color-mix(in srgb, var(--accent-primary) 35%, transparent);
+    }
+
+    .font-display { font-family: var(--font-display); }
+
+    /* 主应用容器 */
+    .app-shell {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+    }
+
+    /* 顶部 HUD */
+    .top-hud {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 10px 18px;
+      border-bottom: 1px solid color-mix(in srgb, var(--accent-primary) 30%, transparent);
+      background: color-mix(in srgb, var(--bg-panel) 92%, transparent);
+      backdrop-filter: blur(12px);
+      flex-wrap: wrap;
+    }
+    .hud-group { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .gauge-box { width: 108px; font-size: 11px; }
+    .gauge-top { display: flex; justify-content: space-between; margin-bottom: 3px; color: var(--text-muted); }
+    .gauge-track { height: 6px; border-radius: 99px; background: rgba(0,0,0,0.55); border: 1px solid rgba(255,255,255,0.1); overflow: hidden; }
+    .gauge-fill { height: 100%; border-radius: 99px; }
+
+    /* 工作区布局（支持左侧/顶部/底部导航动态切换） */
+    .workspace {
+      flex: 1;
+      display: flex;
+      gap: 16px;
+      padding: 16px;
+      max-width: 1580px;
+      width: 100%;
+      margin: 0 auto;
+    }
+    .workspace[data-nav="top"] { flex-direction: column; }
+    .workspace[data-nav="bottom"] { flex-direction: column-reverse; }
+
+    .nav-bar {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      width: 170px;
+      padding: 10px;
+      flex-shrink: 0;
+    }
+    .workspace[data-nav="top"] .nav-bar,
+    .workspace[data-nav="bottom"] .nav-bar {
+      flex-direction: row;
+      width: 100%;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+
+    .nav-item {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--text-muted);
+      padding: 10px 14px;
+      border-radius: calc(var(--border-radius) * 0.6);
+      text-align: left;
+      font-size: 13px;
+      cursor: pointer;
+      transition: all 0.18s;
+    }
+    .nav-item:hover { color: var(--text-main); background: rgba(255,255,255,0.04); }
+    .nav-item.active {
+      color: var(--text-main);
+      border-color: color-mix(in srgb, var(--accent-primary) 75%, transparent);
+      background: color-mix(in srgb, var(--accent-primary) 18%, transparent);
+    }
+
+    /* 中央主舞台 */
+    .main-stage {
+      flex: 1;
+      min-height: 560px;
+      position: relative;
+      overflow: hidden;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* 改装台牵引指线演示 */
+    .rig-canvas {
+      flex: 1;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 460px;
+    }
+    .doll-figure {
+      position: relative;
+      width: 240px;
+      height: 400px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transform: scale(var(--char-scale));
+      transition: transform 0.35s ease, filter 0.35s ease;
+    }
+    .doll-figure img {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+      filter: drop-shadow(0 12px 24px rgba(0,0,0,0.65));
+    }
+    .callout {
+      position: absolute;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      transition: all 0.25s ease;
+    }
+    .callout-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--accent-primary);
+      box-shadow: 0 0 12px var(--accent-primary);
+    }
+    .callout-line {
+      width: 44px;
+      height: 1px;
+      background: var(--accent-primary);
+    }
+    .callout-tag {
+      padding: 6px 12px;
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    .callout.dimmed { opacity: 0.2; }
+
+    /* 地图缩放视口 */
+    .map-viewport {
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+      border-radius: calc(var(--border-radius) * 0.7);
+      background: rgba(6, 9, 15, 0.75);
+      cursor: grab;
+      min-height: 460px;
+    }
+    .map-inner {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.18s ease-out;
+    }
+
+    /* 非打断式沉浸独白气泡 */
+    #speech-bubble {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      max-width: 540px;
+      width: 90vw;
+      padding: 16px 20px;
+      z-index: 60;
+      display: none;
+    }
+    #speech-bubble.show { display: block; animation: fadeUp 0.25s ease; }
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translate(-50%, 12px); }
+      to { opacity: 1; transform: translate(-50%, 0); }
+    }
+
+    /* 右侧可视化设计工坊抽屉 */
+    .studio-drawer {
+      position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: 340px;
+      background: #0d111b;
+      border-left: 1px solid rgba(212, 168, 79, 0.4);
+      z-index: 80;
+      display: flex;
+      flex-direction: column;
+      transform: translateX(0);
+      transition: transform 0.28s ease;
+      box-shadow: -12px 0 36px rgba(0,0,0,0.7);
+    }
+    .studio-drawer.collapsed { transform: translateX(100%); }
+    .studio-header {
+      padding: 14px 16px;
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .studio-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      font-size: 12px;
+    }
+    .ctrl-section {
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+      padding-bottom: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .ctrl-title { color: #e6c57a; font-weight: 600; font-size: 12px; letter-spacing: 0.05em; }
+    .ctrl-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .ctrl-row label { color: #cbd5e1; font-size: 12px; }
+    .ctrl-row input[type="color"] { width: 36px; height: 24px; border: none; background: none; cursor: pointer; }
+    .ctrl-row input[type="range"] { width: 140px; accent-color: #d4a84f; }
+    .ctrl-row select, .ctrl-row input[type="text"] {
+      background: #161c2c;
+      border: 1px solid #334155;
+      color: #f1f5f9;
+      padding: 4px 8px;
+      border-radius: 6px;
+      font-size: 12px;
+      width: 150px;
+    }
+    .upload-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      background: #131927;
+      border: 1px dashed #475569;
+      padding: 8px 10px;
+      border-radius: 8px;
+    }
+    .upload-box input[type="file"] { display: none; }
+    .mini-btn {
+      background: #1e293b;
+      border: 1px solid #475569;
+      color: #e2e8f0;
+      padding: 4px 8px;
+      border-radius: 5px;
+      cursor: pointer;
+      font-size: 11px;
+    }
+    .mini-btn:hover { border-color: #d4a84f; color: #f8e4b0; }
+
+    .studio-toggle-btn {
+      position: fixed;
+      right: 16px;
+      bottom: 18px;
+      z-index: 85;
+      padding: 10px 16px;
+      border-radius: 99px;
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body data-pattern="radial">
+  <div id="custom-bg-layer"></div>
+  <div id="pattern-layer"></div>
+
+  <div class="app-shell">
+    <!-- 顶部极简 HUD -->
+    <header class="top-hud">
+      <div class="hud-group">
+        <span class="font-display" style="font-size: 16px; color: var(--accent-primary);" id="lbl-char-name">艾莉娅</span>
+        <span style="font-size: 11px; padding: 2px 10px; border-radius: 99px; border: 1px solid color-mix(in srgb, var(--accent-secondary) 45%, transparent); color: var(--accent-secondary);">衣物遮掩</span>
+        <span style="font-size: 11px; color: var(--text-muted);">独立港口国 · 警戒 12%</span>
+      </div>
+
+      <div class="hud-group">
+        <div class="gauge-box">
+          <div class="gauge-top"><span id="lbl-hp">完整度</span><span>92%</span></div>
+          <div class="gauge-track"><div class="gauge-fill" style="width:92%; background:#34d399;"></div></div>
+        </div>
+        <div class="gauge-box">
+          <div class="gauge-top"><span id="lbl-ep">电力</span><span>185/200</span></div>
+          <div class="gauge-track"><div class="gauge-fill" style="width:92%; background:var(--accent-secondary);"></div></div>
+        </div>
+        <div class="gauge-box">
+          <div class="gauge-top"><span id="lbl-pp">动力</span><span>140/160</span></div>
+          <div class="gauge-track"><div class="gauge-fill" style="width:87%; background:var(--accent-primary);"></div></div>
+        </div>
+        <div class="gauge-box">
+          <div class="gauge-top"><span id="lbl-lub">润滑</span><span>86%</span></div>
+          <div class="gauge-track"><div class="gauge-fill" style="width:86%; background:#f59e0b;"></div></div>
+        </div>
+      </div>
+
+      <div class="hud-group">
+        <button class="ui-btn" style="padding: 5px 12px; font-size: 12px;" onclick="showBubble()">预览独白气泡</button>
+      </div>
+    </header>
+
+    <!-- 主工作区 -->
+    <div class="workspace" id="workspace" data-nav="left">
+      <nav class="ui-panel nav-bar">
+        <button class="nav-item active" onclick="switchScene('rig', this)">检视与改装</button>
+        <button class="nav-item" onclick="switchScene('map', this)">世界地图</button>
+        <button class="nav-item" onclick="switchScene('combat', this)">战术遭遇战</button>
+        <button class="nav-item" onclick="switchScene('onboarding', this)">序章创角页</button>
+      </nav>
+
+      <main class="ui-panel main-stage">
+        <!-- 场景 1：3D×X-Ray 三级聚焦改装台预览 -->
+        <section id="scene-rig" style="display:flex; flex-direction:column; flex:1;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+            <div>
+              <div style="font-size:11px; color:var(--text-muted); letter-spacing:0.15em;">检视舞台</div>
+              <h2 class="font-display" style="font-size:20px; color:var(--accent-primary);" id="rig-title">常态鉴赏模式</h2>
+            </div>
+            <button class="ui-btn" id="btn-toggle-rig" onclick="toggleRigMode()">进入改装模式</button>
+          </div>
+
+          <div class="rig-canvas">
+            <div class="doll-figure" id="doll-figure">
+              <!-- 默认占位剪影（导入本地立绘/概念图后自动替换！） -->
+              <svg id="default-doll-svg" viewBox="0 0 220 380" style="width:100%; height:100%;">
+                <circle cx="110" cy="60" r="28" fill="none" stroke="var(--accent-primary)" stroke-width="2"/>
+                <path d="M84 96 L136 96 L126 168 L142 214 L78 214 L94 168 Z" fill="color-mix(in srgb, var(--accent-primary) 12%, transparent)" stroke="var(--accent-primary)" stroke-width="2"/>
+                <circle cx="110" cy="134" r="14" fill="color-mix(in srgb, var(--accent-secondary) 28%, transparent)" stroke="var(--accent-secondary)" stroke-width="1.8"/>
+                <rect x="52" y="102" width="22" height="106" rx="11" fill="none" stroke="var(--accent-primary)" stroke-width="1.8"/>
+                <rect x="146" y="102" width="22" height="106" rx="11" fill="none" stroke="var(--accent-primary)" stroke-width="1.8"/>
+                <rect x="82" y="220" width="22" height="135" rx="11" fill="none" stroke="var(--accent-primary)" stroke-width="1.8"/>
+                <rect x="116" y="220" width="22" height="135" rx="11" fill="none" stroke="var(--accent-primary)" stroke-width="1.8"/>
+                <ellipse cx="110" cy="362" rx="76" ry="11" fill="none" stroke="var(--accent-secondary)" stroke-dasharray="4 4"/>
+              </svg>
+              <img id="custom-doll-img" style="display:none;" alt="自定义主角立绘" />
+            </div>
+
+            <!-- 改装模式空间指线（点击可体验聚焦与虚化） -->
+            <div id="rig-callouts" style="display:none; position:absolute; inset:0; pointer-events:none;">
+              <div class="callout" style="top:24%; right:14%; pointer-events:auto;" onclick="focusLayer('核心与管网', this)">
+                <span class="callout-dot"></span><span class="callout-line"></span>
+                <div class="ui-panel callout-tag">核心与管网 · 透视</div>
+              </div>
+              <div class="callout" style="top:44%; left:12%; flex-direction:row-reverse; pointer-events:auto;" onclick="focusLayer('主体骨架', this)">
+                <span class="callout-dot"></span><span class="callout-line"></span>
+                <div class="ui-panel callout-tag">主体骨架 · 体型尺度</div>
+              </div>
+              <div class="callout" style="top:54%; right:12%; pointer-events:auto;" onclick="focusLayer('躯干与四肢', this)">
+                <span class="callout-dot"></span><span class="callout-line"></span>
+                <div class="ui-panel callout-tag">躯干与四肢 · 武装基底</div>
+              </div>
+              <div class="callout" style="top:18%; left:14%; flex-direction:row-reverse; pointer-events:auto;" onclick="focusLayer('仿生表皮', this)">
+                <span class="callout-dot"></span><span class="callout-line"></span>
+                <div class="ui-panel callout-tag">仿生表皮 · 拟真曲线</div>
+              </div>
+            </div>
+
+            <!-- 槽位悬浮检验卡 -->
+            <div id="slot-card" class="ui-panel" style="display:none; position:absolute; right:12px; top:12px; width:270px; padding:16px;">
+              <div style="font-size:11px; color:var(--accent-secondary);">聚焦槽位检验</div>
+              <h3 class="font-display" id="slot-card-title" style="font-size:17px; color:var(--accent-primary); margin:4px 0 8px;">主动力心脏</h3>
+              <p style="font-size:12px; color:var(--text-muted); line-height:1.6;">
+                当前装配：复古黄铜主发条盒（低阶 Ⅰ）<br/>
+                实时磨损：10% · 更换条件：大型改装台
+              </p>
+              <button class="ui-btn" style="width:100%; margin-top:12px;" onclick="showBubble()">试装越级重型件（预览气泡）</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 场景 2：可缩放交互大地图 -->
+        <section id="scene-map" style="display:none; flex-direction:column; flex:1; gap:10px;">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <h2 class="font-display" style="font-size:20px; color:var(--accent-primary);">大陆交互星图（滚轮缩放 / 拖拽平移）</h2>
+            <div style="display:flex; gap:8px;">
+              <button class="ui-btn" onclick="zoomMap(0.2)">放大 +</button>
+              <button class="ui-btn" onclick="zoomMap(-0.2)">缩小 -</button>
+              <button class="ui-btn" onclick="resetMap()">复位</button>
+            </div>
+          </div>
+          <div class="map-viewport" id="map-viewport">
+            <div class="map-inner" id="map-inner">
+              <svg id="default-map-svg" viewBox="0 0 800 460" style="width:100%; height:100%;">
+                <path d="M120 260 Q220 220 310 265 L320 360 Q210 390 130 350 Z" fill="color-mix(in srgb, var(--accent-secondary) 16%, transparent)" stroke="var(--accent-secondary)" stroke-width="1.5"/>
+                <text x="220" y="315" fill="var(--text-main)" font-size="14" text-anchor="middle">文明联邦</text>
+                <path d="M335 280 Q415 260 490 295 L480 395 Q395 415 340 375 Z" fill="color-mix(in srgb, var(--accent-primary) 22%, transparent)" stroke="var(--accent-primary)" stroke-width="2"/>
+                <text x="415" y="340" fill="var(--accent-primary)" font-size="15" font-weight="bold" text-anchor="middle">独立港口国</text>
+                <path d="M510 225 Q630 205 710 270 L690 380 Q590 395 515 350 Z" fill="color-mix(in srgb, var(--accent-danger) 16%, transparent)" stroke="var(--accent-danger)" stroke-width="1.5"/>
+                <text x="615" y="305" fill="var(--text-main)" font-size="14" text-anchor="middle">独裁帝国</text>
+                <path d="M220 110 Q380 65 550 120 L520 200 Q370 215 235 190 Z" fill="rgba(255,255,255,0.06)" stroke="var(--text-muted)" stroke-dasharray="4 4"/>
+                <text x="385" y="150" fill="var(--text-muted)" font-size="13" text-anchor="middle">北方异族领地（矮人山脉 · 精灵密林）</text>
+              </svg>
+              <img id="custom-map-img" style="display:none; max-width:95%; max-height:95%; object-fit:contain;" alt="自定义大陆底图" />
+            </div>
+          </div>
+        </section>
+
+        <!-- 场景 3：内置战术遭遇战 -->
+        <section id="scene-combat" style="display:none; flex-direction:column; flex:1; gap:16px;">
+          <h2 class="font-display" style="font-size:20px; color:var(--accent-danger);">遭遇战 · 废弃船坞</h2>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:18px; flex:1;">
+            <div class="ui-panel" style="padding:18px; display:flex; flex-direction:column; align-items:center; justify-content:center;">
+              <div style="font-size:12px; color:var(--accent-primary); margin-bottom:10px;">我方实时状态视口</div>
+              <div id="combat-char-preview" style="height:260px; display:flex; align-items:center; justify-content:center; color:var(--text-muted); font-size:12px;">
+                （导入主角图片后将同步显示于此）
+              </div>
+            </div>
+            <div class="ui-panel" style="padding:18px; display:flex; flex-direction:column; justify-content:space-between;">
+              <div>
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                  <strong class="font-display" style="font-size:17px;">走私集团魔导改造机</strong>
+                  <span style="color:var(--accent-danger); font-size:13px;">HP 360 / 360</span>
+                </div>
+                <div id="combat-enemy-preview" style="height:170px; margin:12px 0; border-radius:8px; background:rgba(0,0,0,0.35); display:flex; align-items:center; justify-content:center; color:var(--text-muted); font-size:12px; overflow:hidden;">
+                  （可在右侧导入敌方 2D 立绘卡）
+                </div>
+              </div>
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                <button class="ui-btn">发条超频突刺</button>
+                <button class="ui-btn">高压排汽蒸汽幕</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 场景 4：序章创角页 -->
+        <section id="scene-onboarding" style="display:none; flex-direction:column; flex:1; justify-content:center; max-width:680px; margin:0 auto; gap:16px;">
+          <div style="font-size:11px; letter-spacing:0.2em; color:var(--accent-primary);">初始档案封装</div>
+          <h2 class="font-display" style="font-size:28px; color:var(--text-main);">机械少女 · 觉醒序章</h2>
+          <p style="font-size:13px; color:var(--text-muted); line-height:1.7;">
+            你曾拥有血肉与体温，却在落入禁忌工坊后被改造成精密人偶。过往真名与身世将在唤醒瞬间加密锁死，唯有在旅途中一步步拼回真相。
+          </p>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+            <div class="ui-panel" style="padding:14px;">
+              <div style="font-size:11px; color:var(--accent-primary);">封存真名</div>
+              <div style="margin-top:6px; font-size:14px;">林汐（启动后锁死）</div>
+            </div>
+            <div class="ui-panel" style="padding:14px;">
+              <div style="font-size:11px; color:var(--accent-secondary);">现用名与代号</div>
+              <div style="margin-top:6px; font-size:14px;">艾莉娅 [M-047]</div>
+            </div>
+          </div>
+          <button class="ui-btn" style="align-self:flex-start; padding:10px 26px;">封存记忆 · 唤醒机体</button>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- 非打断式沉浸独白气泡 -->
+  <div id="speech-bubble" class="ui-panel">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+      <span style="font-size:11px; color:var(--accent-danger); letter-spacing:0.12em;">求生本能 · 边界提示</span>
+      <button class="mini-btn" onclick="hideBubble()">收起</button>
+    </div>
+    <p style="font-size:13px; line-height:1.65; font-style:italic;">
+      「等一下……这件高阶部件的输出规格远超我现在的底座！强行塞进去我会被当场撕裂回路的……我不想就这么报废！」
+    </p>
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-top:10px; padding-top:8px; border-top:1px solid rgba(255,255,255,0.08);">
+      <span style="font-size:11px; color:var(--text-muted);">建议先强化骨架底座，或在绝境中强行装配。</span>
+      <button class="mini-btn" style="border-color:var(--accent-danger); color:#fda4af;" onclick="hideBubble()">执意强装</button>
+    </div>
+  </div>
+
+  <!-- 右侧可视化高自定义设计工坊面板 -->
+  <button class="ui-btn studio-toggle-btn" onclick="toggleStudio()">⚙ 设计工坊</button>
+  <aside class="studio-drawer" id="studio-drawer">
+    <div class="studio-header">
+      <strong style="color:#e6c57a; font-size:13px;">可视化前端设计工坊</strong>
+      <button class="mini-btn" onclick="toggleStudio()">收起 →</button>
+    </div>
+    <div class="studio-body">
+      <!-- 1. 一键风格预设 -->
+      <div class="ctrl-section">
+        <div class="ctrl-title">一、快捷视觉预设（起点灵感）</div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+          <button class="mini-btn" onclick="applyPreset('victorian')">维多利亚暗金</button>
+          <button class="mini-btn" onclick="applyPreset('arcane')">冷冽魔导实验室</button>
+          <button class="mini-btn" onclick="applyPreset('parchment')">暖褐复古手札</button>
+          <button class="mini-btn" onclick="applyPreset('crimson')">哥特绯红暗夜</button>
+        </div>
+      </div>
+
+      <!-- 2. 色彩与材质 -->
+      <div class="ctrl-section">
+        <div class="ctrl-title">二、色彩、底纹与玻璃材质</div>
+        <div class="ctrl-row"><label>背景主色</label><input type="color" id="c-bg-main" value="#0a0c12" oninput="setVar('--bg-main', this.value)"></div>
+        <div class="ctrl-row"><label>面板底色</label><input type="color" id="c-bg-panel" value="#121623" oninput="setVar('--bg-panel', this.value)"></div>
+        <div class="ctrl-row"><label>主强调色</label><input type="color" id="c-accent1" value="#d4a84f" oninput="setVar('--accent-primary', this.value)"></div>
+        <div class="ctrl-row"><label>次点缀色</label><input type="color" id="c-accent2" value="#38bdf8" oninput="setVar('--accent-secondary', this.value)"></div>
+        <div class="ctrl-row"><label>警示色</label><input type="color" id="c-danger" value="#f43f5e" oninput="setVar('--accent-danger', this.value)"></div>
+        <div class="ctrl-row"><label>面板透明度</label><input type="range" min="0.35" max="0.98" step="0.03" value="0.88" oninput="setVar('--panel-alpha', this.value)"></div>
+        <div class="ctrl-row"><label>毛玻璃模糊</label><input type="range" min="0" max="24" step="1" value="12" oninput="setVar('--panel-blur', this.value + 'px')"></div>
+        <div class="ctrl-row"><label>边框圆角</label><input type="range" min="0" max="24" step="1" value="12" oninput="setVar('--border-radius', this.value + 'px')"></div>
+        <div class="ctrl-row"><label>微光强度</label><input type="range" min="0" max="1" step="0.05" value="0.25" oninput="setVar('--glow-strength', this.value)"></div>
+        <div class="ctrl-row">
+          <label>背景暗纹</label>
+          <select onchange="document.body.setAttribute('data-pattern', this.value)">
+            <option value="radial" selected>星盘光晕</option>
+            <option value="grid">铜版细密网格</option>
+            <option value="diagonal">机械斜纹</option>
+            <option value="none">纯净无纹</option>
+          </select>
+        </div>
+        <div class="ctrl-row">
+          <label>标题字体</label>
+          <select onchange="setVar('--font-display', this.value)">
+            <option value="'Georgia', 'Songti SC', serif">典雅衬线体</option>
+            <option value="'Segoe UI', 'PingFang SC', sans-serif">现代无衬线</option>
+            <option value="'Consolas', monospace">精密终端等宽</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- 3. 布局骨架切换 -->
+      <div class="ctrl-section">
+        <div class="ctrl-title">三、导航方位与布局架构</div>
+        <div class="ctrl-row">
+          <label>导航栏位置</label>
+          <select id="nav-pos-select" onchange="document.getElementById('workspace').setAttribute('data-nav', this.value)">
+            <option value="left" selected>左侧竖排</option>
+            <option value="top">顶部横排</option>
+            <option value="bottom">底部浮岛</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- 4. 本地美术资源导入（图片实时替换） -->
+      <div class="ctrl-section">
+        <div class="ctrl-title">四、导入本地图片资源（零上传纯本地）</div>
+        <div class="upload-box">
+          <span>全局背景底图</span>
+          <div>
+            <label class="mini-btn">选择图片<input type="file" accept="image/*" onchange="importBgImage(this)"></label>
+            <button class="mini-btn" onclick="clearBgImage()">清除</button>
+          </div>
+        </div>
+        <div class="ctrl-row"><label>背景图透明度</label><input type="range" min="0.05" max="1" step="0.05" value="0.35" oninput="setVar('--bg-image-opacity', this.value)"></div>
+
+        <div class="upload-box">
+          <span>主角立绘 / 概念图</span>
+          <div>
+            <label class="mini-btn">选择图片<input type="file" accept="image/*" onchange="importDollImage(this)"></label>
+            <button class="mini-btn" onclick="clearDollImage()">清除</button>
+          </div>
+        </div>
+        <div class="ctrl-row"><label>主角缩放比例</label><input type="range" min="0.6" max="1.6" step="0.05" value="1" oninput="setVar('--char-scale', this.value)"></div>
+
+        <div class="upload-box">
+          <span>大陆手绘底图</span>
+          <div>
+            <label class="mini-btn">选择图片<input type="file" accept="image/*" onchange="importMapImage(this)"></label>
+            <button class="mini-btn" onclick="clearMapImage()">清除</button>
+          </div>
+        </div>
+
+        <div class="upload-box">
+          <span>敌方 2D 立绘卡</span>
+          <div>
+            <label class="mini-btn">选择图片<input type="file" accept="image/*" onchange="importEnemyImage(this)"></label>
+          </div>
+        </div>
+      </div>
+
+      <!-- 5. 导出/导入设计配置 -->
+      <div class="ctrl-section" style="border-bottom:none;">
+        <div class="ctrl-title">五、导出你的最终设计配置</div>
+        <div style="display:flex; gap:8px;">
+          <button class="ui-btn" style="flex:1; font-size:12px;" onclick="exportDesignJson()">导出配置 JSON</button>
+          <label class="ui-btn" style="flex:1; font-size:12px; text-align:center;">
+            导入 JSON
+            <input type="file" accept=".json" style="display:none;" onchange="importDesignJson(this)">
+          </label>
+        </div>
+        <p style="color:#94a3b8; font-size:11px; line-height:1.5;">
+          调出最满意的配色、材质与布局后导出 JSON，交给程序即可 1:1 无损落地到正式项目中！
+        </p>
+      </div>
+    </div>
+  </aside>
+
+  <script>
+    const root = document.documentElement;
+    function setVar(name, value) { root.style.setProperty(name, value); }
+    function toggleStudio() { document.getElementById('studio-drawer').classList.toggle('collapsed'); }
+
+    function switchScene(id, btn) {
+      ['rig', 'map', 'combat', 'onboarding'].forEach(s => {
+        document.getElementById('scene-' + s).style.display = s === id ? 'flex' : 'none';
+      });
+      document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+    }
+
+    let rigActive = false;
+    function toggleRigMode() {
+      rigActive = !rigActive;
+      document.getElementById('rig-callouts').style.display = rigActive ? 'block' : 'none';
+      document.getElementById('btn-toggle-rig').textContent = rigActive ? '退出改装模式' : '进入改装模式';
+      document.getElementById('rig-title').textContent = rigActive ? '改装模式 · 选择结构层级' : '常态鉴赏模式';
+      document.getElementById('slot-card').style.display = 'none';
+      document.querySelectorAll('.callout').forEach(c => c.classList.remove('dimmed'));
+    }
+
+    function focusLayer(name, el) {
+      document.querySelectorAll('.callout').forEach(c => c.classList.toggle('dimmed', c !== el));
+      document.getElementById('rig-title').textContent = '聚焦层级 · ' + name;
+      document.getElementById('slot-card-title').textContent = name + ' · 示例槽位';
+      document.getElementById('slot-card').style.display = 'block';
+    }
+
+    function showBubble() { document.getElementById('speech-bubble').classList.add('show'); }
+    function hideBubble() { document.getElementById('speech-bubble').classList.remove('show'); }
+
+    // 地图缩放与拖拽
+    let mapZoom = 1, mapPan = { x: 0, y: 0 }, drag = null;
+    const mapVp = document.getElementById('map-viewport');
+    const mapInner = document.getElementById('map-inner');
+    function updateMapTransform() {
+      mapInner.style.transform = `translate(${mapPan.x}px, ${mapPan.y}px) scale(${mapZoom})`;
+    }
+    function zoomMap(delta) { mapZoom = Math.max(0.7, Math.min(2.5, mapZoom + delta)); updateMapTransform(); }
+    function resetMap() { mapZoom = 1; mapPan = { x: 0, y: 0 }; updateMapTransform(); }
+    mapVp.addEventListener('wheel', e => { e.preventDefault(); zoomMap(e.deltaY < 0 ? 0.12 : -0.12); });
+    mapVp.addEventListener('mousedown', e => { drag = { sx: e.clientX, sy: e.clientY, ox: mapPan.x, oy: mapPan.y }; });
+    window.addEventListener('mousemove', e => {
+      if (!drag) return;
+      mapPan.x = drag.ox + (e.clientX - drag.sx);
+      mapPan.y = drag.oy + (e.clientY - drag.sy);
+      updateMapTransform();
+    });
+    window.addEventListener('mouseup', () => { drag = null; });
+
+    // 本地图片导入（完全离线浏览器预览）
+    function readLocalImg(input, cb) {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      const url = URL.createObjectURL(file);
+      cb(url);
+    }
+    function importBgImage(input) {
+      readLocalImg(input, url => { document.getElementById('custom-bg-layer').style.backgroundImage = `url(${url})`; });
+    }
+    function clearBgImage() { document.getElementById('custom-bg-layer').style.backgroundImage = 'none'; }
+
+    function importDollImage(input) {
+      readLocalImg(input, url => {
+        document.getElementById('default-doll-svg').style.display = 'none';
+        const img = document.getElementById('custom-doll-img');
+        img.src = url;
+        img.style.display = 'block';
+        document.getElementById('combat-char-preview').innerHTML = `<img src="${url}" style="max-height:250px; object-fit:contain;" />`;
+      });
+    }
+    function clearDollImage() {
+      document.getElementById('default-doll-svg').style.display = 'block';
+      document.getElementById('custom-doll-img').style.display = 'none';
+    }
+
+    function importMapImage(input) {
+      readLocalImg(input, url => {
+        document.getElementById('default-map-svg').style.display = 'none';
+        const img = document.getElementById('custom-map-img');
+        img.src = url;
+        img.style.display = 'block';
+      });
+    }
+    function clearMapImage() {
+      document.getElementById('default-map-svg').style.display = 'block';
+      document.getElementById('custom-map-img').style.display = 'none';
+    }
+
+    function importEnemyImage(input) {
+      readLocalImg(input, url => {
+        document.getElementById('combat-enemy-preview').innerHTML = `<img src="${url}" style="max-height:170px; object-fit:contain;" />`;
+      });
+    }
+
+    // 快捷主题预设
+    const PRESETS = {
+      victorian: { '--bg-main': '#0a0c12', '--bg-panel': '#121623', '--accent-primary': '#d4a84f', '--accent-secondary': '#38bdf8', '--accent-danger': '#f43f5e' },
+      arcane: { '--bg-main': '#060d18', '--bg-panel': '#0c1a2e', '--accent-primary': '#38bdf8', '--accent-secondary': '#a78bfa', '--accent-danger': '#fb7185' },
+      parchment: { '--bg-main': '#1b1612', '--bg-panel': '#261f19', '--accent-primary': '#deb36b', '--accent-secondary': '#7fb08c', '--accent-danger': '#d9534f' },
+      crimson: { '--bg-main': '#0d070a', '--bg-panel': '#1b0f15', '--accent-primary': '#e11d48', '--accent-secondary': '#f59e0b', '--accent-danger': '#fb7185' }
+    };
+    function applyPreset(name) {
+      const p = PRESETS[name];
+      if (!p) return;
+      Object.entries(p).forEach(([k, v]) => setVar(k, v));
+      document.getElementById('c-bg-main').value = p['--bg-main'];
+      document.getElementById('c-bg-panel').value = p['--bg-panel'];
+      document.getElementById('c-accent1').value = p['--accent-primary'];
+      document.getElementById('c-accent2').value = p['--accent-secondary'];
+      document.getElementById('c-danger').value = p['--accent-danger'];
+    }
+
+    // 导出 / 导入设计配置 JSON
+    function exportDesignJson() {
+      const style = getComputedStyle(root);
+      const tokens = {};
+      ['--bg-main','--bg-panel','--panel-alpha','--panel-blur','--accent-primary','--accent-secondary','--accent-danger','--border-radius','--glow-strength','--font-display'].forEach(k => {
+        tokens[k] = style.getPropertyValue(k).trim();
+      });
+      const payload = {
+        navPosition: document.getElementById('workspace').getAttribute('data-nav'),
+        pattern: document.body.getAttribute('data-pattern'),
+        tokens
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'mechanical-girl-ui-theme.json';
+      a.click();
+    }
+
+    function importDesignJson(input) {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const data = JSON.parse(reader.result);
+          if (data.tokens) Object.entries(data.tokens).forEach(([k, v]) => setVar(k, v));
+          if (data.navPosition) {
+            document.getElementById('workspace').setAttribute('data-nav', data.navPosition);
+            document.getElementById('nav-pos-select').value = data.navPosition;
+          }
+          if (data.pattern) document.body.setAttribute('data-pattern', data.pattern);
+        } catch (e) {
+          alert('配置文件格式有误');
+        }
+      };
+      reader.readAsText(file);
+    }
+  </script>
+</body>
+</html>

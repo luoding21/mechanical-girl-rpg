@@ -8,10 +8,20 @@ import { useGameStore } from '../../store/useGameStore';
 import { AccessoryGroupId, PartItem, StandardSlotId, VisualStyle } from '../../types/parts';
 import { formatDisguise, formatFrame, formatGrade, formatHeartType } from '../../utils/formatters';
 
+import { InfoTip } from '../common/InfoTip';
+
 type LayerId = 'core_network' | 'skeleton' | 'limbs_base' | 'bionic_skin' | 'accessories';
 
-interface SlotMeta {
-  id: StandardSlotId | AccessoryGroupId;
+interface SubSlotDef {
+  id: StandardSlotId | AccessoryGroupId | 'custom';
+  label: string;
+  tip: string;
+  isAccessoryGroup?: boolean;
+  isCustom?: boolean;
+}
+
+interface SlotClusterMeta {
+  id: string;
   label: string;
   layer: LayerId;
   anchor: [number, number, number];
@@ -19,7 +29,7 @@ interface SlotMeta {
   cameraPos: [number, number, number];
   cameraTarget: [number, number, number];
   highlightZone: 'head' | 'torso' | 'core' | 'arm_left' | 'arm_right' | 'legs' | 'waist';
-  isAccessoryGroup?: boolean;
+  slots: SubSlotDef[];
 }
 
 const LAYER_META: {
@@ -81,119 +91,229 @@ const LAYER_META: {
   },
 ];
 
-const SLOT_METAS: SlotMeta[] = [
+const SLOT_CLUSTERS: SlotClusterMeta[] = [
+  // 层 1：核心与管网（9 槽全覆盖）
   {
-    id: 'power_heart',
-    label: '主动力心脏',
+    id: 'cl_core_elec',
+    label: '中枢与电控管网 (3槽)',
+    layer: 'core_network',
+    anchor: [0, 0.68, 0.14],
+    side: 'left',
+    cameraPos: [-0.4, 0.62, 1.9],
+    cameraTarget: [0, 0.6, 0],
+    highlightZone: 'head',
+    slots: [
+      { id: 'processing_core', label: '处理核心', tip: '决定总算力上限与核心层固件严苛度，更换须动用意识流转装置。' },
+      { id: 'electronic_battery', label: '内置电子供电单元', tip: '为大脑与传感器提供精密弱电，触及5%红线触发保命休眠。' },
+      { id: 'elec_bus', label: '全身电控总线', tip: '弱电供电与数据信号复合线束，决定电控承载锚点档位。' },
+    ],
+  },
+  {
+    id: 'cl_core_power',
+    label: '主动力心脏与传动 (3槽)',
     layer: 'core_network',
     anchor: [0, 0.2, -0.22],
     side: 'right',
-    // 特写自动绕转到背后观察发条钥匙孔！
     cameraPos: [0.75, 0.26, -2.0],
     cameraTarget: [0, 0.18, 0],
     highlightZone: 'core',
+    slots: [
+      { id: 'power_heart', label: '主动力心脏', tip: '单主动力槽（发条/电池/蒸汽炉/魔导炉/静默炉），决定出力、续航与产热。' },
+      { id: 'cooling_system', label: '散热与排压系统', tip: '决定每回合自然降温速率，压制高温喷汽与防烤坏蒙皮。' },
+      { id: 'power_transmission', label: '动力传导系统', tip: '连杆、传动轴与导管，挂载全身综合润滑度（0~100%）。' },
+    ],
   },
   {
-    id: 'processing_core',
-    label: '处理核心',
+    id: 'cl_core_magic_erotic',
+    label: '魔导与感官中枢 (3槽)',
     layer: 'core_network',
-    anchor: [0, 0.68, 0.12],
-    side: 'left',
-    cameraPos: [-0.35, 0.65, 1.85],
-    cameraTarget: [0, 0.65, 0],
-    highlightZone: 'head',
-  },
-  {
-    id: 'magic_circuit',
-    label: '全身魔导回路',
-    layer: 'core_network',
-    anchor: [0.16, 0.05, 0.2],
+    anchor: [0.16, 0.04, 0.2],
     side: 'right',
-    cameraPos: [0.55, 0.18, 2.1],
+    cameraPos: [0.55, 0.16, 2.05],
     cameraTarget: [0, 0.12, 0],
     highlightZone: 'core',
+    slots: [
+      { id: 'magic_circuit', label: '全身魔导回路', tip: '本土工坊加装的魔力血管，决定魔力传导上限；安装即推高保管所检出率。' },
+      { id: 'magic_core', label: '魔导能源核心', tip: '魔力流转与承载心脏，决定魔力上限与自然回魔基数。' },
+      { id: 'erotic_base_system', label: '情色基础系统', tip: '含中枢感官编码器、模拟液循环泵与亲密反射控制，按四级十二档演进。' },
+    ],
   },
+
+  // 层 2：主体骨架（7 槽全覆盖）
   {
-    id: 'skel_torso',
-    label: '躯干主骨架',
+    id: 'cl_skel_axis',
+    label: '中轴主骨架 (3槽)',
     layer: 'skeleton',
-    anchor: [0, 0.1, 0.14],
+    anchor: [0, 0.12, 0.16],
     side: 'right',
-    cameraPos: [0.55, 0.12, 2.1],
-    cameraTarget: [0, 0.08, 0],
+    cameraPos: [0.55, 0.16, 2.1],
+    cameraTarget: [0, 0.12, 0],
     highlightZone: 'torso',
+    slots: [
+      { id: 'skel_head_neck', label: '头颈骨架', tip: '承载头部基底与颈部转向伺服。' },
+      { id: 'skel_torso', label: '躯干核心骨架', tip: '决定主角整体体型尺度（娇小萝莉/标准少女/高挑御姐）与核心承重。' },
+      { id: 'skel_pelvis', label: '胯部（骨盆）骨架', tip: '衔接上下肢力学重心与腰臀基础比例。' },
+    ],
   },
   {
-    id: 'skel_leg_left',
-    label: '下肢钢骨',
+    id: 'cl_skel_arms',
+    label: '双上肢钢骨 (2槽)',
+    layer: 'skeleton',
+    anchor: [-0.32, 0.12, 0.06],
+    side: 'left',
+    cameraPos: [-0.95, 0.2, 2.1],
+    cameraTarget: [0, 0.12, 0],
+    highlightZone: 'arm_left',
+    slots: [
+      { id: 'skel_arm_left', label: '左上肢骨架', tip: '决定左臂/左手重装或轻量化承载锚点。' },
+      { id: 'skel_arm_right', label: '右上肢骨架', tip: '决定右臂/右手重装或轻量化承载锚点。' },
+    ],
+  },
+  {
+    id: 'cl_skel_legs',
+    label: '双下肢钢骨 (2槽)',
     layer: 'skeleton',
     anchor: [-0.14, -0.55, 0.1],
     side: 'left',
     cameraPos: [-0.45, -0.35, 2.2],
     cameraTarget: [0, -0.5, 0],
     highlightZone: 'legs',
+    slots: [
+      { id: 'skel_leg_left', label: '左下肢骨架', tip: '支撑机动、跳跃与负重承压的左腿主骨。' },
+      { id: 'skel_leg_right', label: '右下肢骨架', tip: '支撑机动、跳跃与负重承压的右腿主骨。' },
+    ],
   },
+
+  // 层 3：躯干与四肢基底（17 槽全覆盖）
   {
-    id: 'base_arm_left',
-    label: '左臂机械基底',
+    id: 'cl_base_head',
+    label: '头颈与感官基底 (4槽)',
     layer: 'limbs_base',
-    anchor: [-0.33, 0.1, 0.05],
+    anchor: [0, 0.72, 0.22],
     side: 'left',
-    cameraPos: [-1.1, 0.2, 1.95],
-    cameraTarget: [-0.25, 0.1, 0],
-    highlightZone: 'arm_left',
-  },
-  {
-    id: 'base_arm_right',
-    label: '右臂机械基底',
-    layer: 'limbs_base',
-    anchor: [0.33, 0.1, 0.05],
-    side: 'right',
-    cameraPos: [1.1, 0.2, 1.95],
-    cameraTarget: [0.25, 0.1, 0],
-    highlightZone: 'arm_right',
-  },
-  {
-    id: 'skin_torso',
-    label: '胸腹拟真覆层',
-    layer: 'bionic_skin',
-    anchor: [0.12, 0.18, 0.24],
-    side: 'right',
-    cameraPos: [0.5, 0.22, 1.85],
-    cameraTarget: [0, 0.16, 0],
-    highlightZone: 'torso',
-  },
-  {
-    id: 'skin_head_neck',
-    label: '头颈面容覆层',
-    layer: 'bionic_skin',
-    anchor: [-0.12, 0.72, 0.22],
-    side: 'left',
-    cameraPos: [-0.4, 0.7, 1.75],
+    cameraPos: [-0.4, 0.7, 1.8],
     cameraTarget: [0, 0.68, 0],
     highlightZone: 'head',
+    slots: [
+      { id: 'base_head', label: '头部机械基底', tip: '面部骨骼结构与微表情驱动基底。' },
+      { id: 'base_eye_left', label: '左眼光学模块', tip: '决定视觉感知、光学变焦与数据流光隐蔽性。' },
+      { id: 'base_eye_right', label: '右眼光学模块', tip: '支持左右眼独立特化改装（如魔导解析眼）。' },
+      { id: 'base_voice_audio', label: '发声与听觉模块', tip: '决定声线自然度、消除机械腔与听觉敏锐度。' },
+    ],
   },
   {
-    id: 'acc_stealth_anti_detect',
-    label: '隐匿与反检测槽',
+    id: 'cl_base_torso',
+    label: '胸腹与私密基底 (5槽)',
+    layer: 'limbs_base',
+    anchor: [0.1, 0.08, 0.22],
+    side: 'right',
+    cameraPos: [0.55, 0.14, 1.95],
+    cameraTarget: [0, 0.1, 0],
+    highlightZone: 'torso',
+    slots: [
+      { id: 'base_torso', label: '躯干胸腹基底', tip: '胸腹外部机械结构与护板闭合基底。' },
+      { id: 'base_chest', label: '胸部（乳房）基底', tip: '决定胸部基础形态轮廓与触感缓冲内构。' },
+      { id: 'base_waist_pelvis', label: '腰胯与骨盆基底', tip: '影响纤细腰身或重装护腰体态。' },
+      { id: 'base_hip', label: '臀部基底', tip: '决定臀部形态体积与柔韧弹性。' },
+      { id: 'base_intimate', label: '基础私密器官基底', tip: '低级为简陋封板或冷硬接口，中高级可升级为精密柔性模拟腔体。' },
+    ],
+  },
+  {
+    id: 'cl_base_arms',
+    label: '双臂与双手基底 (4槽)',
+    layer: 'limbs_base',
+    anchor: [0.34, 0.08, 0.06],
+    side: 'right',
+    cameraPos: [1.05, 0.18, 2.05],
+    cameraTarget: [0.15, 0.1, 0],
+    highlightZone: 'arm_right',
+    slots: [
+      { id: 'base_arm_left', label: '左臂基底', tip: '支持与右臂不对称混搭（如左仿生、右重甲）。' },
+      { id: 'base_hand_left', label: '左手基底', tip: '影响精细操作、工具拆装与指节拟真度。' },
+      { id: 'base_arm_right', label: '右臂基底', tip: '常用主武装挂载与近战出力基底。' },
+      { id: 'base_hand_right', label: '右手基底', tip: '决定握持稳定与精细指尖触感。' },
+    ],
+  },
+  {
+    id: 'cl_base_legs',
+    label: '双腿与双足基底 (4槽)',
+    layer: 'limbs_base',
+    anchor: [0.14, -0.55, 0.1],
+    side: 'right',
+    cameraPos: [0.55, -0.35, 2.2],
+    cameraTarget: [0, -0.5, 0],
+    highlightZone: 'legs',
+    slots: [
+      { id: 'base_leg_left', label: '左腿基底', tip: '影响奔跑机动与下肢静音减震。' },
+      { id: 'base_foot_left', label: '左足基底', tip: '影响落地脚步声轻重与地面抓地力。' },
+      { id: 'base_leg_right', label: '右腿基底', tip: '成对独立磨损与改造。' },
+      { id: 'base_foot_right', label: '右足基底', tip: '成对独立磨损与改造。' },
+    ],
+  },
+
+  // 层 4：仿生表皮覆层（7 槽全覆盖）
+  {
+    id: 'cl_skin_core',
+    label: '头颈与躯干覆层 (3槽)',
+    layer: 'bionic_skin',
+    anchor: [-0.14, 0.56, 0.22],
+    side: 'left',
+    cameraPos: [-0.45, 0.4, 1.9],
+    cameraTarget: [0, 0.35, 0],
+    highlightZone: 'torso',
+    slots: [
+      { id: 'skin_head_neck', label: '头颈覆层', tip: '遮蔽颈侧缝隙，提供自然面色泛红与细腻肤质。' },
+      { id: 'skin_torso', label: '躯干胸腹覆层', tip: '驱动胸腹体态曲线（纤腰/丰腴）与恒温触感。' },
+      { id: 'skin_pelvis_intimate', label: '腰臀私密覆层', tip: '高拟真亲密接触与模拟液透出必备覆层。' },
+    ],
+  },
+  {
+    id: 'cl_skin_limbs',
+    label: '四肢分片覆层 (4槽)',
+    layer: 'bionic_skin',
+    anchor: [0.3, -0.05, 0.12],
+    side: 'right',
+    cameraPos: [0.85, 0.05, 2.2],
+    cameraTarget: [0, 0, 0],
+    highlightZone: 'arm_right',
+    slots: [
+      { id: 'skin_arm_left', label: '左上肢覆层', tip: '可局部裸露机械呈现不对称混搭美学。' },
+      { id: 'skin_arm_right', label: '右上肢覆层', tip: '掩盖右臂关节接缝与连杆。' },
+      { id: 'skin_leg_left', label: '左下肢覆层', tip: '掩盖左腿膝踝活动缝隙。' },
+      { id: 'skin_leg_right', label: '右下肢覆层', tip: '掩盖右腿膝踝活动缝隙。' },
+    ],
+  },
+
+  // 层 5：外置配件与自定义扩展槽（6 组全覆盖）
+  {
+    id: 'cl_acc_stealth_power',
+    label: '感官、隐匿与动力挂件 (3组)',
     layer: 'accessories',
-    anchor: [-0.22, -0.18, 0.2],
+    anchor: [-0.24, -0.18, 0.2],
     side: 'left',
     cameraPos: [-0.65, -0.05, 1.95],
     cameraTarget: [0, -0.1, 0],
     highlightZone: 'waist',
-    isAccessoryGroup: true,
+    slots: [
+      { id: 'acc_sensory_erotic', label: '感官与情色配件槽', tip: '挂载特化感官插件、拘束饰品或情色共鸣模块（每组 2–3 槽）。', isAccessoryGroup: true },
+      { id: 'acc_stealth_anti_detect', label: '隐匿与反检测配件槽', tip: '挂载灰市信号欺骗器或保守派顶级屏蔽件，压低强制检测检出率。', isAccessoryGroup: true },
+      { id: 'acc_power_cooling', label: '动力与散热辅助槽', tip: '挂载备用发条盒、消音冷凝器、高压泄压阀或外部抽能接口。', isAccessoryGroup: true },
+    ],
   },
   {
-    id: 'acc_power_cooling',
-    label: '动力与散热挂件槽',
+    id: 'cl_acc_weapon_custom',
+    label: '武装、储物与自定义槽 (3组)',
     layer: 'accessories',
-    anchor: [0.22, -0.18, 0.2],
+    anchor: [0.24, -0.18, 0.2],
     side: 'right',
     cameraPos: [0.65, -0.05, 1.95],
     cameraTarget: [0, -0.1, 0],
     highlightZone: 'waist',
-    isAccessoryGroup: true,
+    slots: [
+      { id: 'acc_weapon_exotic', label: '武装与奇异功能槽', tip: '挂载隐藏武装或西幻奇异功能组件，直接解锁战斗技能。', isAccessoryGroup: true },
+      { id: 'acc_utility_storage', label: '通用挂件与储物槽', tip: '挂载拟真进食囊、随身暗袋或扩容行囊。', isAccessoryGroup: true },
+      { id: 'custom', label: '自定义扩展槽位 (Custom)', tip: '无固定形态限制的动态槽位，兼容机械兽耳、尾巴、折叠魔导翼或剧情专属奇物。', isCustom: true },
+    ],
   },
 ];
 
@@ -302,15 +422,15 @@ function CalloutPin({
 function InteractiveDollModel({
   inspectMode,
   selectedLayer,
-  selectedSlot,
+  selectedCluster,
   onSelectLayer,
-  onSelectSlot,
+  onSelectCluster,
 }: {
   inspectMode: 'view' | 'layers' | 'slots' | 'slot_detail';
   selectedLayer: LayerId | null;
-  selectedSlot: SlotMeta | null;
+  selectedCluster: SlotClusterMeta | null;
   onSelectLayer: (id: LayerId) => void;
-  onSelectSlot: (slot: SlotMeta) => void;
+  onSelectCluster: (cluster: SlotClusterMeta) => void;
 }) {
   const { character, derived } = useGameStore();
   const rootRef = useRef<THREE.Group>(null);
@@ -346,10 +466,10 @@ function InteractiveDollModel({
     selectedLayer === 'core_network' || selectedLayer === 'skeleton';
 
   // 根据聚焦区域计算各部位不透明度（突出选中、虚化其余）
-  const getZoneOpacity = (zone: SlotMeta['highlightZone']) => {
+  const getZoneOpacity = (zone: SlotClusterMeta['highlightZone']) => {
     if (inspectMode === 'view' || inspectMode === 'layers') return 1.0;
-    if (selectedSlot) {
-      return selectedSlot.highlightZone === zone ? 1.0 : 0.16;
+    if (selectedCluster) {
+      return selectedCluster.highlightZone === zone ? 1.0 : 0.16;
     }
     if (selectedLayer === 'core_network') return zone === 'core' ? 1.0 : 0.18;
     if (selectedLayer === 'skeleton') return zone === 'torso' || zone === 'legs' ? 0.85 : 0.18;
@@ -402,8 +522,8 @@ function InteractiveDollModel({
   const legsOpacity = getZoneOpacity('legs');
   const coreOpacity = getZoneOpacity('core');
 
-  const visibleSlots = useMemo(
-    () => SLOT_METAS.filter((s) => s.layer === selectedLayer),
+  const visibleClusters = useMemo(
+    () => SLOT_CLUSTERS.filter((s) => s.layer === selectedLayer),
     [selectedLayer]
   );
 
@@ -616,16 +736,16 @@ function InteractiveDollModel({
           />
         ))}
 
-      {/* 二/三级空间牵引指线：具体独立槽位 */}
+      {/* 二/三级空间牵引指线：部位群锚点（干净无堆砌，点开后右侧展开该群下全部细分槽位） */}
       {(inspectMode === 'slots' || inspectMode === 'slot_detail') &&
-        visibleSlots.map((slot) => (
+        visibleClusters.map((cl) => (
           <CalloutPin
-            key={slot.id}
-            position={[slot.anchor[0], slot.anchor[1] + 0.92, slot.anchor[2]]}
-            label={slot.label}
-            side={slot.side}
-            active={selectedSlot?.id === slot.id}
-            onClick={() => onSelectSlot(slot)}
+            key={cl.id}
+            position={[cl.anchor[0], cl.anchor[1] + 0.92, cl.anchor[2]]}
+            label={cl.label}
+            side={cl.side}
+            active={selectedCluster?.id === cl.id}
+            onClick={() => onSelectCluster(cl)}
           />
         ))}
     </group>
@@ -636,14 +756,15 @@ export function DollInspectionStage() {
   const { character, derived, equipPartFromWarehouse } = useGameStore();
   const [inspectMode, setInspectMode] = useState<'view' | 'layers' | 'slots' | 'slot_detail'>('view');
   const [selectedLayer, setSelectedLayer] = useState<LayerId | null>(null);
-  const [selectedSlot, setSelectedSlot] = useState<SlotMeta | null>(null);
+  const [selectedCluster, setSelectedCluster] = useState<SlotClusterMeta | null>(null);
+  const [activeSubSlotId, setActiveSubSlotId] = useState<SubSlotDef['id'] | null>(null);
 
   const anchors = getAnchorGrades(character);
 
   // 动态计算相机聚焦点
   const { cameraPos, cameraTarget } = useMemo(() => {
-    if (inspectMode === 'slot_detail' && selectedSlot) {
-      return { cameraPos: selectedSlot.cameraPos, cameraTarget: selectedSlot.cameraTarget };
+    if (inspectMode === 'slot_detail' && selectedCluster) {
+      return { cameraPos: selectedCluster.cameraPos, cameraTarget: selectedCluster.cameraTarget };
     }
     if (inspectMode === 'slots' && selectedLayer) {
       const lm = LAYER_META.find((l) => l.id === selectedLayer)!;
@@ -653,28 +774,32 @@ export function DollInspectionStage() {
       cameraPos: [0, 0.3, 3.15] as [number, number, number],
       cameraTarget: [0, 0.1, 0] as [number, number, number],
     };
-  }, [inspectMode, selectedLayer, selectedSlot]);
+  }, [inspectMode, selectedLayer, selectedCluster]);
 
   const handleEnterCustomize = () => {
     setInspectMode('layers');
     setSelectedLayer(null);
-    setSelectedSlot(null);
+    setSelectedCluster(null);
+    setActiveSubSlotId(null);
   };
 
   const handleSelectLayer = (id: LayerId) => {
     setSelectedLayer(id);
-    setSelectedSlot(null);
+    setSelectedCluster(null);
+    setActiveSubSlotId(null);
     setInspectMode('slots');
   };
 
-  const handleSelectSlot = (slot: SlotMeta) => {
-    setSelectedSlot(slot);
+  const handleSelectCluster = (cl: SlotClusterMeta) => {
+    setSelectedCluster(cl);
+    setActiveSubSlotId(cl.slots[0]?.id ?? null);
     setInspectMode('slot_detail');
   };
 
   const handleBack = () => {
     if (inspectMode === 'slot_detail') {
-      setSelectedSlot(null);
+      setSelectedCluster(null);
+      setActiveSubSlotId(null);
       setInspectMode('slots');
     } else if (inspectMode === 'slots') {
       setSelectedLayer(null);
@@ -684,20 +809,26 @@ export function DollInspectionStage() {
     }
   };
 
-  // 当前选中槽位的已装部件与可换备选件
+  const activeSubSlot = useMemo(
+    () => selectedCluster?.slots.find((s) => s.id === activeSubSlotId) ?? selectedCluster?.slots[0] ?? null,
+    [selectedCluster, activeSubSlotId]
+  );
+
+  // 当前选中细分槽位的已装部件与可换备选件
   const currentEquipped: PartItem[] = useMemo(() => {
-    if (!selectedSlot) return [];
-    if (selectedSlot.isAccessoryGroup) {
-      return character.accessories[selectedSlot.id as AccessoryGroupId] ?? [];
+    if (!activeSubSlot) return [];
+    if (activeSubSlot.isCustom) return character.customSlots;
+    if (activeSubSlot.isAccessoryGroup) {
+      return character.accessories[activeSubSlot.id as AccessoryGroupId] ?? [];
     }
-    const p = character.parts[selectedSlot.id as StandardSlotId];
+    const p = character.parts[activeSubSlot.id as StandardSlotId];
     return p ? [p] : [];
-  }, [selectedSlot, character]);
+  }, [activeSubSlot, character]);
 
   const candidateParts: PartItem[] = useMemo(() => {
-    if (!selectedSlot) return [];
-    return character.warehouseParts.filter((p) => p.slot === selectedSlot.id);
-  }, [selectedSlot, character.warehouseParts]);
+    if (!activeSubSlot) return [];
+    return character.warehouseParts.filter((p) => p.slot === activeSubSlot.id);
+  }, [activeSubSlot, character.warehouseParts]);
 
   return (
     <div className="relative w-full h-[calc(100vh-128px)] min-h-[540px] brass-panel rounded-xl overflow-hidden">
@@ -709,9 +840,9 @@ export function DollInspectionStage() {
         <InteractiveDollModel
           inspectMode={inspectMode}
           selectedLayer={selectedLayer}
-          selectedSlot={selectedSlot}
+          selectedCluster={selectedCluster}
           onSelectLayer={handleSelectLayer}
-          onSelectSlot={handleSelectSlot}
+          onSelectCluster={handleSelectCluster}
         />
         <CameraRig
           targetPos={cameraPos}
@@ -772,10 +903,10 @@ export function DollInspectionStage() {
             </button>
             <span className="text-xs px-3 py-1.5 rounded-md bg-[#0d121d]/85 border border-brass-500/30 text-brass-200">
               {inspectMode === 'layers'
-                ? '请选择改装结构层'
+                ? '请选择改装结构层（共 46 个独立槽位）'
                 : inspectMode === 'slots'
                   ? `层级：${LAYER_META.find((l) => l.id === selectedLayer)?.label}`
-                  : `特写：${selectedSlot?.label}`}
+                  : `特写：${selectedCluster?.label}`}
             </span>
           </div>
         )}
@@ -795,15 +926,41 @@ export function DollInspectionStage() {
         </div>
       )}
 
-      {/* 右侧：三级聚焦时滑出的槽位详情与换装检验卡 */}
-      {inspectMode === 'slot_detail' && selectedSlot && (
+      {/* 右侧：三级聚焦时滑出的部位群细分槽位与换装检验卡 */}
+      {inspectMode === 'slot_detail' && selectedCluster && activeSubSlot && (
         <div className="absolute top-5 right-5 bottom-5 w-80 md:w-96 brass-panel rounded-xl p-4 flex flex-col gap-3 overflow-y-auto animate-bubble bg-[#0c101b]/92 backdrop-blur-md">
           <div className="border-b border-brass-500/25 pb-2.5 flex items-center justify-between">
             <div>
-              <div className="text-[10px] uppercase tracking-widest text-brass-400">槽位检验</div>
-              <h3 className="font-serif-display text-lg text-brass-200">{selectedSlot.label}</h3>
+              <div className="text-[10px] uppercase tracking-widest text-brass-400">
+                {selectedCluster.label}
+              </div>
+              <h3 className="font-serif-display text-lg text-brass-200 flex items-center">
+                {activeSubSlot.label}
+                <InfoTip text={activeSubSlot.tip} align="right" />
+              </h3>
             </div>
             <Eye className="w-4 h-4 text-sky-400" />
+          </div>
+
+          {/* 部位群下的全部细分槽位切换标签（零遗漏） */}
+          <div className="flex flex-wrap gap-1.5">
+            {selectedCluster.slots.map((sub) => {
+              const isAct = sub.id === activeSubSlot.id;
+              return (
+                <button
+                  key={sub.id}
+                  type="button"
+                  onClick={() => setActiveSubSlotId(sub.id)}
+                  className={`px-2 py-1 rounded text-[11px] border transition ${
+                    isAct
+                      ? 'border-sky-400 bg-sky-950/60 text-sky-100 font-semibold'
+                      : 'border-slate-700/90 bg-slate-900/70 text-slate-400 hover:border-brass-400 hover:text-slate-200'
+                  }`}
+                >
+                  {sub.label}
+                </button>
+              );
+            })}
           </div>
 
           {/* 当前已装部件 */}

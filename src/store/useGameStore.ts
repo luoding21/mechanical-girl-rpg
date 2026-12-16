@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { ENEMY_CATALOG } from '../data/enemies';
 import {
   createInitialWorldState,
-  createPortDockDungeon,
+  createInteriorMapByTemplate,
   REGION_RULE_CARDS,
 } from '../data/regions';
 import { CharacterCreationConfig, createInitialCharacter } from '../data/starterParts';
@@ -23,8 +23,10 @@ export type MainTabId =
   | 'rig_3d'
   | 'os_corruption'
   | 'world_map'
+  | 'quests_npcs'
   | 'reputation_quests'
-  | 'memory_archive';
+  | 'memory_archive'
+  | 'ai_settings';
 
 export interface BoundaryModalState {
   title: string;
@@ -64,12 +66,16 @@ interface GameStoreState {
   ) => void;
   adjustCorruptionForTest: (delta: number) => void;
 
-  // 三级地图与节点迷宫
-  travelToRegion: (regionId: RegionId) => void;
+  // 五级分层地图与大型建筑内部图
+  travelToRegion: (regionId: RegionId, cityId?: string, districtId?: string) => void;
   moveToLocation: (locationId: string) => void;
-  enterPortDockDungeon: () => void;
-  advanceDungeonNode: (nodeId: string) => void;
-  exitDungeon: () => void;
+  enterBuildingInterior: (templateId: string, buildingId: string) => void;
+  advanceInteriorNode: (nodeId: string) => void;
+  exitInterior: () => void;
+
+  // NPC 人脉管理
+  promoteNpcToLongTerm: (npcId: string) => void;
+  adjustNpcTrust: (npcId: string, delta: number) => void;
 
   // 内置战术战斗
   startTestCombat: (enemyId: string) => void;
@@ -102,7 +108,14 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     const world = createInitialWorldState();
     world.currentRegionId = config.startingRegionId;
     const regionCard = REGION_RULE_CARDS[config.startingRegionId];
-    world.currentLocationId = regionCard.locations[0]?.id ?? 'port_square';
+    const targetCity =
+      regionCard.cities.find((c) => c.canStartHere) ?? regionCard.cities[0];
+    const targetDist =
+      targetCity?.districts.find((d) => d.id === config.startingSubZoneId) ??
+      targetCity?.districts[0];
+    world.currentCityId = targetCity?.id ?? '';
+    world.currentDistrictId = targetDist?.id ?? '';
+    world.currentLocationId = targetDist?.buildings[0]?.id ?? regionCard.locations[0]?.id ?? 'port_square';
     if (config.startingRegionId === 'empire') world.regionalExposure.empire = 22;
     if (config.startingRegionId === 'federation') world.regionalExposure.federation = 15;
 
@@ -398,13 +411,26 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     });
   },
 
-  travelToRegion: (regionId) => {
+  travelToRegion: (regionId, cityId, districtId) => {
     const { character, derived, world } = get();
-    if (world.currentRegionId === regionId) return;
-
     const targetCard = REGION_RULE_CARDS[regionId];
+    const targetCity = targetCard.cities.find((c) => c.id === cityId) ?? targetCard.cities[0];
+    const targetDist =
+      targetCity?.districts.find((d) => d.id === districtId) ?? targetCity?.districts[0];
+
+    if (world.currentRegionId === regionId) {
+      set((s) => ({
+        world: {
+          ...s.world,
+          currentCityId: targetCity?.id ?? s.world.currentCityId,
+          currentDistrictId: targetDist?.id ?? s.world.currentDistrictId,
+          currentLocationId: targetDist?.buildings[0]?.id ?? s.world.currentLocationId,
+        },
+      }));
+      return;
+    }
+
     const nextExposure = { ...world.regionalExposure };
-    // 跨国移动耗时 2 天，未涉案区域暴露度自然冷却
     for (const rid of Object.keys(nextExposure) as RegionId[]) {
       if (rid !== regionId) {
         nextExposure[rid] = decayRegionalExposure(
@@ -432,15 +458,37 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         ...world,
         time: { ...world.time, day: world.time.day + 2 },
         currentRegionId: regionId,
-        currentLocationId: targetCard.locations[0]?.id ?? '',
+        currentCityId: targetCity?.id ?? '',
+        currentDistrictId: targetDist?.id ?? '',
+        currentLocationId: targetDist?.buildings[0]?.id ?? targetCard.locations[0]?.id ?? '',
         regionalExposure: nextExposure,
-        activeDungeon: null,
+        activeInterior: null,
       },
       systemLogs: [
-        `[跨国跋涉] 历经 2 天抵达【${targetCard.name}】，其他区域暴露度自然冷却。`,
+        `[跨国跋涉] 历经 2 天抵达【${targetCard.name} · ${targetCity?.name ?? ''}】，其他区域暴露度自然冷却。`,
         ...tick.triggeredEvents,
         ...s.systemLogs.slice(0, 12),
       ],
+    }));
+  },
+
+  promoteNpcToLongTerm: (npcId) => {
+    set((s) => ({
+      world: {
+        ...s.world,
+        npcs: s.world.npcs.map((n) => (n.id === npcId ? { ...n, scope: 'long_term' } : n)),
+      },
+    }));
+  },
+
+  adjustNpcTrust: (npcId, delta) => {
+    set((s) => ({
+      world: {
+        ...s.world,
+        npcs: s.world.npcs.map((n) =>
+          n.id === npcId ? { ...n, trust: Math.max(0, Math.min(100, n.trust + delta)) } : n
+        ),
+      },
     }));
   },
 
@@ -459,34 +507,37 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     }));
   },
 
-  enterPortDockDungeon: () => {
+  enterBuildingInterior: (templateId, buildingId) => {
+    const interior = createInteriorMapByTemplate(templateId, buildingId);
     set((s) => ({
       world: {
         ...s.world,
-        activeDungeon: createPortDockDungeon(),
+        currentLocationId: buildingId,
+        activeInterior: interior,
       },
       systemLogs: [
-        '踏入节点式探索迷宫【潮汐废弃船坞】！每推进一步都将真实消耗电子电力、机身动力与润滑度。',
+        `进入大型建筑内部：【${interior.name}】（${interior.kind === 'story_facility' ? '剧情功能向' : '探索战斗向'}）。`,
         ...s.systemLogs.slice(0, 14),
       ],
     }));
   },
 
-  advanceDungeonNode: (nodeId) => {
+  advanceInteriorNode: (nodeId) => {
     const { character, derived, world } = get();
-    const dungeon = world.activeDungeon;
-    if (!dungeon) return;
+    const interior = world.activeInterior;
+    if (!interior) return;
 
-    const currentNode = dungeon.nodes.find((n) => n.id === dungeon.currentNodeId);
-    const targetNode = dungeon.nodes.find((n) => n.id === nodeId);
+    const currentNode = interior.nodes.find((n) => n.id === interior.currentNodeId);
+    const targetNode = interior.nodes.find((n) => n.id === nodeId);
     if (!currentNode || !targetNode || !currentNode.nextIds.includes(nodeId)) return;
 
     const regionCard = REGION_RULE_CARDS[world.currentRegionId];
+    const isExplore = interior.kind === 'explore_dungeon';
     const tick = advanceTurnSystems({
       character,
       computeUsed: derived.computeUsed,
       computeLoadPercent: derived.computeLoadPercent,
-      intensity: 'explore',
+      intensity: isExplore ? 'explore' : 'idle',
       ambientMagicFactor: regionCard.ambientMagicFactor,
     });
 
@@ -496,17 +547,23 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       consumables: { ...character.consumables },
     };
 
-    const nextNodes = dungeon.nodes.map((n) =>
-      n.id === nodeId ? { ...n, cleared: n.type === 'scavenge' || n.type === 'camp' } : n
+    const nextNodes = interior.nodes.map((n) =>
+      n.id === nodeId
+        ? {
+            ...n,
+            cleared:
+              n.role !== 'combat' && n.role !== 'elite' && n.role !== 'boss',
+          }
+        : n
     );
 
-    const logs: string[] = [`推进至迷宫节点：【${targetNode.title}】`, ...tick.triggeredEvents];
+    const logs: string[] = [`前往内部区域：【${targetNode.title}】`, ...tick.triggeredEvents];
 
-    if (targetNode.type === 'scavenge') {
+    if (targetNode.role === 'scavenge') {
       nextChar.consumables.lubricantCans += 1;
       nextChar.funds += 45;
-      logs.push('✦ 拾荒收获：机械润滑油 +1 罐、黑市银币 +45！');
-    } else if (targetNode.type === 'camp') {
+      logs.push('✦ 拾荒收获：机械润滑油 +1 罐、银币 +45！');
+    } else if (targetNode.role === 'camp') {
       nextChar.systems.lubrication = Math.min(100, nextChar.systems.lubrication + 30);
       nextChar.systems.pp = Math.min(nextChar.systems.ppMax, nextChar.systems.pp + 50);
       logs.push('✦ 隐蔽营地休整：润滑度 +30%、机身动力 +50。');
@@ -515,7 +572,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     const nextDerived = computeDerivedStats(nextChar);
     let nextCombat: ActiveCombatState | null = null;
     if (
-      (targetNode.type === 'combat' || targetNode.type === 'elite' || targetNode.type === 'boss') &&
+      (targetNode.role === 'combat' || targetNode.role === 'elite' || targetNode.role === 'boss') &&
       targetNode.enemyId &&
       ENEMY_CATALOG[targetNode.enemyId]
     ) {
@@ -527,8 +584,8 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       derived: nextDerived,
       world: {
         ...world,
-        activeDungeon: {
-          ...dungeon,
+        activeInterior: {
+          ...interior,
           currentNodeId: nodeId,
           nodes: nextNodes,
         },
@@ -538,11 +595,11 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     }));
   },
 
-  exitDungeon: () => {
+  exitInterior: () => {
     set((s) => ({
-      world: { ...s.world, activeDungeon: null },
+      world: { ...s.world, activeInterior: null },
       combat: null,
-      systemLogs: ['安全撤离探索迷宫，返回港口城区。', ...s.systemLogs.slice(0, 14)],
+      systemLogs: ['已离开建筑内部，返回街区视图。', ...s.systemLogs.slice(0, 14)],
     }));
   },
 
@@ -644,18 +701,18 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     }
     const rewardFunds = combat.aftermath.outcome === 'victory' ? combat.enemy.rewardFunds : 0;
     const nextChar = { ...character, funds: character.funds + rewardFunds };
-    const nextDungeon = world.activeDungeon
+    const nextInterior = world.activeInterior
       ? {
-          ...world.activeDungeon,
-          nodes: world.activeDungeon.nodes.map((n) =>
-            n.id === world.activeDungeon?.currentNodeId ? { ...n, cleared: true } : n
+          ...world.activeInterior,
+          nodes: world.activeInterior.nodes.map((n) =>
+            n.id === world.activeInterior?.currentNodeId ? { ...n, cleared: true } : n
           ),
         }
       : null;
 
     set((s) => ({
       character: nextChar,
-      world: { ...world, activeDungeon: nextDungeon },
+      world: { ...world, activeInterior: nextInterior },
       combat: null,
       systemLogs: [
         `[战后结算] 击败【${combat.enemy.name}】，获得资金 +${rewardFunds}。`,

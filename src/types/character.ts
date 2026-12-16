@@ -121,10 +121,19 @@ export interface ThreeSystemsState {
   magicInstalled: boolean;
 }
 
+export interface MemoryEntry {
+  id: string;
+  date: string; // 如 "1247-04-12"
+  location: string; // 如 "R01-B 潮汐旧港"
+  title: string;
+  content: string;
+  pinned?: boolean;
+}
+
 export interface MemoryArchive {
-  shortTerm: string[];
-  longTerm: { id: string; title: string; summary: string; pinned: boolean }[];
-  coreMemories: string[];
+  shortTerm: MemoryEntry[];
+  longTerm: MemoryEntry[];
+  coreMemories: MemoryEntry[];
 }
 
 export interface DerivedCharacterStats {
@@ -189,6 +198,8 @@ export interface CoreIdentityProfile {
   sealedOriginId: OriginBackgroundId;
   /** 封存原身份描述文本 */
   sealedOriginText: string;
+  /** 创角阶段补充的过往细节文本（加密封存，供 AI 伏笔展开） */
+  originDetailNote: string;
   /** 潜意识残响标签（前期微弱提示） */
   subconsciousEchoTag: string;
   /** 真实底色定位标签 */

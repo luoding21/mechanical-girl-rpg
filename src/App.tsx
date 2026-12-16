@@ -2,6 +2,7 @@ import {
   BookOpen,
   Brain,
   Map,
+  ScrollText,
   ShieldAlert,
   Shirt,
   Wrench,
@@ -12,6 +13,7 @@ import { CoreOsHud } from './components/hud/CoreOsHud';
 import { SoulSealingTerminal } from './components/onboarding/SoulSealingTerminal';
 import {
   MindAndProtocolPanel,
+  QuestsAndNpcsPanel,
   ReputationAndArchivePanel,
   StatusAndWardrobePanel,
 } from './components/tabs/CleanGamePanels';
@@ -24,6 +26,7 @@ const SIDE_NAV: { id: MainTabId; label: string; icon: typeof Wrench }[] = [
   { id: 'status_items', label: '状态与着装', icon: Shirt },
   { id: 'os_corruption', label: '心智与协议', icon: Brain },
   { id: 'world_map', label: '世界地图', icon: Map },
+  { id: 'quests_npcs', label: '任务与人脉', icon: ScrollText },
   { id: 'reputation_quests', label: '风评与记忆', icon: BookOpen },
 ];
 
@@ -90,6 +93,7 @@ export default function App() {
               )}
               {activeTab === 'os_corruption' && <MindAndProtocolPanel />}
               {activeTab === 'world_map' && <InteractiveWorldMap />}
+              {activeTab === 'quests_npcs' && <QuestsAndNpcsPanel />}
               {(activeTab === 'reputation_quests' || activeTab === 'memory_archive') && (
                 <ReputationAndArchivePanel />
               )}
