@@ -120,9 +120,15 @@ export function advanceTurnSystems(params: {
     triggeredEvents.push('[清醒僵直] 机身动力彻底耗尽！意识依然清醒，但四肢沉重锁死动弹不得。');
   }
 
-  // 3. 散热冷却与过热阈值
+  // 3. 散热冷却与过热阈值（纤细胸腔装高热炉时散热效率打 75 折）
   const coolingPart = character.parts.cooling_system;
-  const coolingRate = coolingPart?.statsMod.coolingPerTurn ?? 6;
+  let coolingRate = coolingPart?.statsMod.coolingPerTurn ?? 6;
+  if (
+    character.parts.skel_torso?.clearanceProfile === 'slim_fillable' &&
+    (sys.powerHeartType === 'steam_combustion' || sys.powerHeartType === 'magic_core_furnace')
+  ) {
+    coolingRate = Math.max(2, Math.round(coolingRate * 0.75));
+  }
   sys.heat = Math.max(0, Math.min(100, sys.heat + heatDelta - coolingRate));
 
   if (sys.heat >= 95) {

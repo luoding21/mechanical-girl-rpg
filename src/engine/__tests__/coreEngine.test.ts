@@ -12,10 +12,11 @@ describe('机械少女核心引擎单元测试（阶段一定案全验算）', (
     const char = createInitialCharacter();
     const derived = computeDerivedStats(char);
 
-    // 低级开局四维落在低级区间且全整数
+    // 低级开局四维落在低级区间且全整数，算力保持在 80% 安全线内不超载
     expect(Number.isInteger(derived.str)).toBe(true);
     expect(derived.str).toBeGreaterThanOrEqual(100);
     expect(derived.str).toBeLessThanOrEqual(300);
+    expect(derived.computeLoadPercent).toBeLessThanOrEqual(80);
     // 160cm 常规低级人偶体重略重于人类基准（约 50~60kg）
     expect(derived.totalWeightKg).toBeGreaterThan(48);
     expect(derived.totalWeightKg).toBeLessThan(65);

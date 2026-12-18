@@ -11,9 +11,33 @@ export function formatGrade(grade: GradeIndex): string {
 }
 
 export function formatFrame(frame: BodyFrame): string {
-  if (frame === 'petite') return '娇小体型';
-  if (frame === 'tall') return '高挑体型';
-  return '标准体型';
+  switch (frame) {
+    case 'tiny_loli':
+      return '娇小幼态';
+    case 'petite_loli':
+      return '纤巧萝莉';
+    case 'standard_girl':
+      return '标准少女';
+    case 'tall_maiden':
+      return '修长少女';
+    case 'mature_tall':
+      return '高挑御姐';
+  }
+}
+
+export type BionicDimension = 'overall' | 'visual' | 'quiet' | 'physio' | 'touch';
+
+/** 为总体与四分项拟真度提供四档直观言语评级短评 */
+export function getBionicNarrative(dim: BionicDimension, score: number): string {
+  const tier = score >= 80 ? 3 : score >= 55 ? 2 : score >= 30 ? 1 : 0;
+  const table: Record<BionicDimension, [string, string, string, string]> = {
+    overall: ['明显机械人偶', '远观可混、近距露馅', '日常社交足以乱真', '血肉难辨的完美仿生'],
+    visual: ['裸露齿轮与蜡质硅胶', '微现接缝与过度对称', '气色自然、接缝隐匿', '吹弹可破、脉络微红'],
+    quiet: ['齿轮嗡鸣清晰可闻', '寂静处偶闻伺服微响', '呼吸般轻柔几乎无声', '贴耳亦难辨机械律动'],
+    physio: ['冰凉无呼吸与脉搏', '偶发机械规律假呼吸', '恒温自然呼吸微表情', '体温心跳微汗一应俱全'],
+    touch: ['冷硬硅胶、深压触骨', '微有弹性但偏凉乏脂', '温润柔韧、曲线自然', '温热滑腻、仿若血肉'],
+  };
+  return table[dim][tier];
 }
 
 export function formatHeartType(type: PowerHeartType): string {

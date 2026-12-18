@@ -3,12 +3,13 @@ import { useState } from 'react';
 interface InfoTipProps {
   text: string;
   align?: 'center' | 'left' | 'right';
+  placement?: 'top' | 'bottom';
 }
 
 /**
- * 通用感叹号悬浮说明徽标（样式完全隔离，防止被 prologue.css 等外部表单样式干扰）
+ * 通用感叹号悬浮说明徽标（样式完全隔离，支持上下弹出防止被顶边裁切）
  */
-export function InfoTip({ text, align = 'center' }: InfoTipProps) {
+export function InfoTip({ text, align = 'center', placement = 'top' }: InfoTipProps) {
   const [open, setOpen] = useState(false);
 
   const posClass =
@@ -17,6 +18,8 @@ export function InfoTip({ text, align = 'center' }: InfoTipProps) {
       : align === 'right'
         ? 'right-0'
         : 'left-1/2 -translate-x-1/2';
+
+  const verticalClass = placement === 'bottom' ? 'top-full mt-2' : 'bottom-full mb-2';
 
   return (
     <span
@@ -67,7 +70,7 @@ export function InfoTip({ text, align = 'center' }: InfoTipProps) {
       {open && (
         <span
           role="tooltip"
-          className={`absolute bottom-full mb-2 ${posClass} z-[90] w-60 p-2.5 rounded-lg border border-brass-400/70 bg-[#0d111c]/96 backdrop-blur-md text-[11px] text-slate-200 font-normal leading-relaxed shadow-[0_10px_28px_rgba(0,0,0,0.8)] pointer-events-none whitespace-normal text-left`}
+          className={`absolute ${verticalClass} ${posClass} z-[90] w-60 p-2.5 rounded-lg border border-brass-400/70 bg-[#0d111c]/96 backdrop-blur-md text-[11px] text-slate-200 font-normal leading-relaxed shadow-[0_10px_28px_rgba(0,0,0,0.8)] pointer-events-none whitespace-normal text-left`}
           style={{
             letterSpacing: '0.01em',
             textIndent: 0,

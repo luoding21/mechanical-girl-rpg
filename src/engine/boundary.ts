@@ -1,5 +1,5 @@
 import { CharacterState } from '../types/character';
-import { PartItem } from '../types/parts';
+import { BODY_FRAME_RANK, PartItem } from '../types/parts';
 import { evaluatePartCompatibility, getAnchorGrades } from './compatibility';
 
 export type BoundaryDecision =
@@ -52,7 +52,77 @@ export function checkInstallBoundary(params: {
     };
   }
 
-  // 2. 柔性跨级极限强装（ΔG >= 5）触发求生本能拦截
+  // 2. 物理空间几何约束：重装粗壮型基底无法承载厚柔体填充
+  if (part.requiresSlimClearance) {
+    const clearanceMap: Partial<Record<string, string | undefined>> = {
+      pad_chest: character.parts.skel_torso?.clearanceProfile,
+      pad_hip: character.parts.skel_pelvis?.clearanceProfile,
+      pad_arm_left: character.parts.base_arm_left?.clearanceProfile,
+      pad_arm_right: character.parts.base_arm_right?.clearanceProfile,
+      pad_leg_left: character.parts.base_leg_left?.clearanceProfile,
+      pad_leg_right: character.parts.base_leg_right?.clearanceProfile,
+    };
+    if (clearanceMap[part.slot] === 'heavy_no_fill') {
+      return {
+        allowed: false,
+        source: 'world_rule',
+        canForceOverride: false,
+        monologue:
+          '「不行……这套重装机械基底本身就已经和真人一样粗壮了，外层根本没有预留给柔体填充的物理空间，硬包上去只会显得极度臃肿畸形。」',
+        hint: '请先将对应部位更换为「纤细预留型」或轻量机械基底，以腾出柔体填充空间。',
+      };
+    }
+  }
+
+  // 2.5 L3 机械基底体型约束：中轴 4 件须统一体型，四肢/末端按档差 ΔF 三级渐进约束
+  if (part.bodyFrame) {
+    const coreFrame = character.parts.skel_torso?.bodyFrame ?? 'standard_girl';
+    const deltaF = Math.abs(BODY_FRAME_RANK[part.bodyFrame] - BODY_FRAME_RANK[coreFrame]);
+    const isSecondaryAxis =
+      part.slot === 'base_head' || part.slot === 'chassis_waist' || part.slot === 'skel_pelvis';
+    const isLimbOrExtremity =
+      part.slot === 'base_arm_left' ||
+      part.slot === 'base_arm_right' ||
+      part.slot === 'base_hand_left' ||
+      part.slot === 'base_hand_right' ||
+      part.slot === 'base_leg_left' ||
+      part.slot === 'base_leg_right' ||
+      part.slot === 'base_foot_left' ||
+      part.slot === 'base_foot_right';
+
+    if (isSecondaryAxis && deltaF > 0) {
+      return {
+        allowed: false,
+        source: 'world_rule',
+        canForceOverride: false,
+        monologue:
+          '「不行……头颅、胸腔、腰腹和骨盆共同构成脊柱承力中轴，必须保持完全统一的体型档位，单独塞入异档件根本拼不拢主干管网！」',
+        hint: '核心中轴 4 件基底必须统一体型；若要整体切换身高体型，请先在工坊更换对应档位的「胸腔主底盘」以同步中轴尺码。',
+      };
+    }
+
+    if (isLimbOrExtremity && deltaF >= 3) {
+      return {
+        allowed: false,
+        source: 'world_rule',
+        canForceOverride: false,
+        monologue: `「【${part.name}】与我现有中轴体型相差整整 ${deltaF} 个档位！关节法兰盘和力矩根本对不上，强行挂载会当场扯断承力卡槽的！」`,
+        hint: '四肢与末端基底最多允许跨 2 档强装，跨 3 档及以上物理接口不兼容、明确禁止装配。',
+      };
+    }
+
+    if (isLimbOrExtremity && deltaF === 2 && !forceOverride) {
+      return {
+        allowed: false,
+        source: 'survival_instinct',
+        canForceOverride: true,
+        monologue: `「【${part.name}】和我当前中轴体型足足跨了 2 档……硬装上去不仅会严重失衡、露出一眼反常的比例破绽，活动起来也会十分吃力，真的非装不可吗？」`,
+        hint: '跨 2 档装配十分艰难（将引发严重比例破绽与机动受罚）；若执意采用极端构型，可在危急或高意志下反复坚持强装。',
+      };
+    }
+  }
+
+  // 3. 柔性跨级极限强装（ΔG >= 5）触发求生本能拦截
   const anchors = getAnchorGrades(character);
   const compat = evaluatePartCompatibility(part, anchors);
   if (compat.deltaG >= 5 && !forceOverride) {
@@ -61,7 +131,7 @@ export function checkInstallBoundary(params: {
       source: 'survival_instinct',
       canForceOverride: true,
       monologue: `「等一下……【${part.name}】的输出规格高出我现有底座整整 ${compat.deltaG} 档！自检警报已经红成一片了，强行塞进去我会被当场撕裂或烧毁回路的……我不想就这么报废！」`,
-      hint: '建议先升级对应的骨架/总线/动力底座；若处于走投无路的绝境，可再次确认强行越级安装（高负载有 25% 熔断风险）。',
+      hint: '建议先升级对应的内构底盘/总线/动力底座；若身处危急境地，可反复坚持尝试突破心理防线。',
     };
   }
 

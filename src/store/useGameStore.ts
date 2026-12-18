@@ -14,7 +14,7 @@ import { computeDerivedStats } from '../engine/stats';
 import { advanceTurnSystems } from '../engine/systems';
 import { CharacterState, CoreOsMode, DerivedCharacterStats } from '../types/character';
 import { ActiveCombatState } from '../types/combat';
-import { AccessoryGroupId, StandardSlotId } from '../types/parts';
+import { AccessoryGroupId, ClothingSlotId, StandardSlotId } from '../types/parts';
 import { RegionId, WorldState } from '../types/world';
 
 export type MainTabId =
@@ -29,11 +29,14 @@ export type MainTabId =
   | 'ai_settings';
 
 export interface BoundaryModalState {
+  bubbleId: number;
   title: string;
   monologue: string;
   hint: string;
   canForceOverride: boolean;
   pendingPartId?: string;
+  /** 1=坚决拒绝, 2=动摇松口, 3=咬牙妥协(浮现强装按钮) */
+  stage?: 1 | 2 | 3;
 }
 
 interface GameStoreState {
@@ -45,6 +48,8 @@ interface GameStoreState {
   combat: ActiveCombatState | null;
   systemLogs: string[];
   boundaryModal: BoundaryModalState | null;
+  /** 记录对高危部件的连续强装尝试次数，驱动三段渐进式心理防线 */
+  overrideAttempts: Record<string, number>;
   lastResistResult: ResistCheckResult | null;
 
   // 动作
@@ -55,9 +60,29 @@ interface GameStoreState {
 
   // 改装与维护
   equipPartFromWarehouse: (partId: string, forceOverride?: boolean) => void;
-  useMaintenanceAction: (action: 'wind_or_charge' | 'lubricate' | 'repair' | 'recharge_ep') => void;
+  toggleClothingSlot: (slot: ClothingSlotId) => void;
+  useMaintenanceAction: (
+    action:
+      | 'wind_or_charge'
+      | 'lubricate'
+      | 'repair'
+      | 'recharge_ep'
+      | 'bionic_fluid'
+      | 'tidy_hatches'
+      | 'wipe_clean'
+  ) => void;
   toggleCoreOsMode: (mode: CoreOsMode) => void;
+  toggleCoreOsDaemon: (
+    daemonKey: 'sensoryOverloadProtect' | 'bionicBackground' | 'lowPowerHibernate'
+  ) => void;
+  toggleVoluntaryRelock: (lockKey: 'mandatoryEtiquette' | 'eroticFeedbackAmplifier') => void;
   toggleAdminUnlockForTest: () => void;
+  adjustMoralityForTest: (delta: number) => void;
+  simulateSurfaceTraceForTest: () => void;
+
+  // 记忆档案编辑与置顶锁定
+  updateLongTermMemory: (memId: string, title: string, content: string) => void;
+  toggleLongTermMemoryPin: (memId: string) => void;
 
   // 判定与边界模拟（MVP 演示工具）
   triggerResistSimulation: (authority: CommandAuthority) => void;
@@ -100,6 +125,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     'Core OS 自检完成：主控绑定锁已损毁，当前运行于【自主存续与自我维护模式】。',
   ],
   boundaryModal: null,
+  overrideAttempts: {},
   lastResistResult: null,
 
   initializeGame: (config) => {
@@ -159,16 +185,60 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     });
 
     if (!decision.allowed) {
+      // 特定情境三段渐进式强装心理防线（仅在满足危急/高意志条件时逐步松动）
+      if (decision.source === 'survival_instinct' && decision.canForceOverride) {
+        const { derived, overrideAttempts } = get();
+        const isCriticalSituation =
+          Boolean(world.activeInterior) ||
+          world.regionalExposure[world.currentRegionId] >= 35 ||
+          derived.structuralIntegrity <= 75 ||
+          character.consciousness.will >= 35;
+
+        const prevCount = overrideAttempts[partId] ?? 0;
+        const nextCount = isCriticalSituation ? Math.min(3, prevCount + 1) : 1;
+
+        let stageTitle = '求生本能 · 坚决拒绝';
+        let stageMonologue = decision.monologue;
+        let stageHint = isCriticalSituation
+          ? '当前局势紧迫，若执意坚持，主角心理防线可能会逐渐动摇……'
+          : '当前处于安全日常状态，主角不会毫无理由地拿躯体冒险（仅在危急处境或高意志下才可能松口）。';
+        let allowBtn = false;
+
+        if (nextCount === 2) {
+          stageTitle = '求生本能 · 动摇松口 (2/3)';
+          stageMonologue = `「都说了【${part.name}】太危险了……可眼下这副处境，好像也没剩多少体面的退路了……」`;
+          stageHint = '主角的心理防线正在动摇，再次坚持或许能说服她孤注一掷。';
+          allowBtn = false;
+        } else if (nextCount >= 3) {
+          stageTitle = '心理妥协 · 孤注一掷 (3/3)';
+          stageMonologue = `「……真是疯了。既然非这么做不可，那就赌这一把吧——祈祷我的外壳能撑住【${part.name}】的负载。」`;
+          stageHint = '已突破心理防线：点击右侧按钮将强行越级装配（高负载存在 25% 熔断风险）。';
+          allowBtn = true;
+        }
+
+        set({
+          overrideAttempts: { ...overrideAttempts, [partId]: nextCount },
+          boundaryModal: {
+            bubbleId: Date.now(),
+            title: stageTitle,
+            monologue: stageMonologue,
+            hint: stageHint,
+            canForceOverride: allowBtn,
+            pendingPartId: allowBtn ? partId : undefined,
+            stage: nextCount as 1 | 2 | 3,
+          },
+        });
+        return;
+      }
+
       set({
         boundaryModal: {
-          title:
-            decision.source === 'survival_instinct'
-              ? '主观求生本能拦截 · 极限越级警告'
-              : '边界约束拦截',
+          bubbleId: Date.now(),
+          title: '边界约束拦截',
           monologue: decision.monologue,
           hint: decision.hint,
-          canForceOverride: decision.canForceOverride,
-          pendingPartId: decision.canForceOverride ? partId : undefined,
+          canForceOverride: false,
+          stage: 1,
         },
       });
       return;
@@ -199,17 +269,35 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       }
       nextChar.parts[stdSlot] = part;
 
+      // 更换胸腔主底盘时，同步其余 3 件核心中轴基底（头/腰/胯）体型档位以维持中轴统一
+      if (stdSlot === 'skel_torso' && part.bodyFrame) {
+        if (nextChar.parts.base_head) {
+          nextChar.parts.base_head = { ...nextChar.parts.base_head, bodyFrame: part.bodyFrame };
+        }
+        if (nextChar.parts.chassis_waist) {
+          nextChar.parts.chassis_waist = { ...nextChar.parts.chassis_waist, bodyFrame: part.bodyFrame };
+        }
+        if (nextChar.parts.skel_pelvis) {
+          nextChar.parts.skel_pelvis = { ...nextChar.parts.skel_pelvis, bodyFrame: part.bodyFrame };
+        }
+      }
+
       // 更换主动力心脏时同步更新动力上限与类型
       if (stdSlot === 'power_heart' && part.powerHeartType) {
         nextChar.systems.powerHeartType = part.powerHeartType;
         nextChar.systems.ppMax = part.statsMod.ppMax ?? 200;
         nextChar.systems.pp = Math.min(nextChar.systems.ppMax, Math.round(nextChar.systems.ppMax * 0.85));
       }
-      // 安装魔导回路时激活魔力体系
-      if (stdSlot === 'magic_circuit' || stdSlot === 'magic_core') {
-        nextChar.systems.magicInstalled = true;
-        nextChar.systems.mpMax = Math.max(nextChar.systems.mpMax, part.statsMod.mpMax ?? 240);
-        nextChar.systems.mp = nextChar.systems.mpMax;
+      // 安装魔导核心或魔导回路时同步更新魔力体系
+      if (stdSlot === 'magic_core' || stdSlot === 'magic_circuit') {
+        const coreMp = nextChar.parts.magic_core?.statsMod.mpMax ?? 0;
+        const circuitMp = nextChar.parts.magic_circuit?.statsMod.mpMax ?? 0;
+        nextChar.systems.magicInstalled = Boolean(
+          nextChar.parts.magic_core || nextChar.parts.magic_circuit
+        );
+        const targetMpMax = coreMp + circuitMp;
+        nextChar.systems.mpMax = targetMpMax;
+        nextChar.systems.mp = Math.min(targetMpMax, Math.max(nextChar.systems.mp, targetMpMax));
       }
     }
 
@@ -225,47 +313,152 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     }));
   },
 
-  useMaintenanceAction: (action) => {
+  toggleClothingSlot: (slot) => {
     const { character } = get();
+    const nextClothing = { ...character.clothing };
+    if (nextClothing[slot]) {
+      delete nextClothing[slot];
+    } else {
+      const defaults: Record<ClothingSlotId, { name: string; cov: number; desc: string }> = {
+        hairstyle: { name: '自然披肩直长发', cov: 4, desc: '垂落至肩胛的柔顺长发，遮挡颈后接口。' },
+        headwear: { name: '暗纹黄铜蕾丝发带', cov: 2, desc: '优雅复古的维多利亚发饰。' },
+        top: { name: '粗布带帽斗篷上衣', cov: 20, desc: '宽大实用，遮住肩胛机械接缝。' },
+        bottom: { name: '深灰百褶长裙', cov: 14, desc: '遮蔽下肢活动关节缝隙。' },
+        socks: { name: '深灰棉质过膝袜', cov: 6, desc: '有效遮盖膝踝关节缝隙。' },
+        shoes: { name: '软底系带皮短靴', cov: 5, desc: '厚橡胶底压低金属脚步声。' },
+        bra: { name: '素色棉质抹胸内衣', cov: 2, desc: '遮挡胸口检修闭合线。' },
+        panties: { name: '素白基础内裤', cov: 2, desc: '普通棉布贴身衣物。' },
+      };
+      const def = defaults[slot];
+      nextClothing[slot] = {
+        id: `cloth_${slot}_default`,
+        name: def.name,
+        slot,
+        tailoredFrame: character.parts.skel_torso?.bodyFrame ?? 'standard_girl',
+        coverageBonus: def.cov,
+        description: def.desc,
+      };
+    }
+    const nextChar = { ...character, clothing: nextClothing };
+    set({
+      character: nextChar,
+      derived: computeDerivedStats(nextChar),
+    });
+  },
+
+  useMaintenanceAction: (action) => {
+    const { character, world } = get();
     const nextChar: CharacterState = {
       ...character,
       systems: { ...character.systems },
       consumables: { ...character.consumables },
       parts: { ...character.parts },
+      timedStatuses: [...(character.timedStatuses ?? [])],
+      bodyDynamics: {
+        hatchOpen: character.bodyDynamics?.hatchOpen ?? false,
+        surfaceStain: character.bodyDynamics?.surfaceStain ?? null,
+        attachments: { ...(character.bodyDynamics?.attachments ?? {}) },
+        experience: {
+          front: character.bodyDynamics?.experience?.front ?? 0,
+          rear: character.bodyDynamics?.experience?.rear ?? 0,
+        },
+        mechTendencies: [...(character.bodyDynamics?.mechTendencies ?? [])],
+      },
     };
     let msg = '';
+    let minutesSpent = 10;
 
     if (action === 'wind_or_charge') {
+      minutesSpent = 10;
       nextChar.systems.pp = nextChar.systems.ppMax;
       nextChar.systems.heat = Math.max(0, nextChar.systems.heat - 15);
       msg =
         nextChar.systems.powerHeartType === 'clockwork'
-          ? '「小心翼翼地反手旋紧背部发条钥匙……齿轮重新咬合，机身动力已满格。」'
+          ? '「小心翼翼地反手旋紧背部发条钥匙……齿轮重新咬合，机身动力已满格（耗时 10 分钟）。」'
           : nextChar.systems.powerHeartType === 'steam_combustion'
-            ? '「灌入精炼炼金燃料，微型蒸汽核心炉发出沉稳如心跳般的活塞律动。」'
-            : '「接入低功率充能口进入短暂待机，动力蓄电池已充满。」';
+            ? '「灌入精炼炼金燃料，微型蒸汽核心炉发出沉稳如心跳般的活塞律动（耗时 10 分钟）。」'
+            : '「接入低功率充能口进入短暂待机，动力蓄电池已充满（耗时 10 分钟）。」';
     } else if (action === 'lubricate') {
       if (nextChar.consumables.lubricantCans <= 0) return;
+      minutesSpent = 15;
       nextChar.consumables.lubricantCans -= 1;
       nextChar.systems.lubrication = 100;
-      msg = '「掀开肩胛与膝踝护板注入琥珀色机械润滑油，齿轮异响彻底平息（润滑度 100%）。」';
+      msg = '「掀开肩胛与膝踝护板注入琥珀色机械润滑油，齿轮异响彻底平息（润滑度 100%，耗时 15 分钟）。」';
     } else if (action === 'recharge_ep') {
+      minutesSpent = 20;
       nextChar.systems.ep = nextChar.systems.epMax;
-      msg = '「通过民用弱电接口完成内置电子电池慢充，思维回路重新变得清澈流畅（EP 100%）。」';
+      msg = '「通过民用弱电接口完成内置电子电池慢充，思维回路重新变得清澈流畅（EP 100%，耗时 20 分钟）。」';
     } else if (action === 'repair') {
       if (nextChar.consumables.repairKits <= 0) return;
+      minutesSpent = 30;
       nextChar.consumables.repairKits -= 1;
       for (const k of Object.keys(nextChar.parts) as StandardSlotId[]) {
         const p = nextChar.parts[k];
         if (p) nextChar.parts[k] = { ...p, wearPercent: Math.max(0, p.wearPercent - 35) };
       }
-      msg = '「使用便携修补工具校准接缝并压平蒙皮裂口，全身结构磨损大幅修复。」';
+      msg = '「使用便携修补工具校准接缝并压平蒙皮裂口，全身结构磨损大幅修复（耗时 30 分钟）。」';
+    } else if (action === 'bionic_fluid') {
+      if (nextChar.consumables.bionicFluidVials <= 0) return;
+      minutesSpent = 10;
+      nextChar.consumables.bionicFluidVials -= 1;
+      nextChar.systems.heat = Math.max(0, nextChar.systems.heat - 8);
+      nextChar.timedStatuses = [
+        ...nextChar.timedStatuses.filter((s) => s.id !== 'timed_bionic_fluid'),
+        {
+          id: 'timed_bionic_fluid',
+          name: '模拟液温润循环',
+          category: 'sensory',
+          source: '注入仿生模拟液',
+          impact: '体表温润度与生理拟真表现更自然，亲密接触不易发干露馅。',
+          duration: { kind: 'world_minutes', remainingMinutes: 240 },
+        },
+      ];
+      msg = '「向微循环泵注入一瓶温润的仿生模拟液，体表温控与生理拟真储备已补满（持续 4 小时）。」';
+    } else if (action === 'tidy_hatches') {
+      minutesSpent = 10;
+      nextChar.bodyDynamics.hatchOpen = false;
+      msg = '「仔细扣紧胸腹与背部每一道检修护板卡扣，外露的齿轮缝隙重新归位闭合（耗时 10 分钟）。」';
+    } else if (action === 'wipe_clean') {
+      if ((nextChar.consumables.cleaningCloths ?? 0) <= 0) return;
+      minutesSpent = 15;
+      nextChar.consumables.cleaningCloths -= 1;
+      nextChar.bodyDynamics.surfaceStain = null;
+      msg = '「取出专用除油拭布细细擦净表皮与接缝边缘的油渍残留，外观恢复洁净（耗时 15 分钟）。」';
     }
+
+    // 推进世界时间（分钟级）并同步扣减定时状态
+    const totalMin = world.time.hour * 60 + (world.time.minute ?? 0) + minutesSpent;
+    const dayAdd = Math.floor(totalMin / 1440);
+    const remMin = totalMin % 1440;
+    const nextHour = Math.floor(remMin / 60);
+    const nextMinute = remMin % 60;
+
+    nextChar.timedStatuses = nextChar.timedStatuses
+      .map((s) => {
+        if (s.duration.kind !== 'world_minutes') return s;
+        return {
+          ...s,
+          duration: {
+            kind: 'world_minutes' as const,
+            remainingMinutes: s.duration.remainingMinutes - minutesSpent,
+          },
+        };
+      })
+      .filter((s) => s.duration.kind !== 'world_minutes' || s.duration.remainingMinutes > 0);
 
     const nextDerived = computeDerivedStats(nextChar);
     set((s) => ({
       character: nextChar,
       derived: nextDerived,
+      world: {
+        ...s.world,
+        time: {
+          ...s.world.time,
+          day: s.world.time.day + dayAdd,
+          hour: nextHour,
+          minute: nextMinute,
+        },
+      },
       systemLogs: [msg, ...s.systemLogs.slice(0, 14)],
     }));
   },
@@ -275,11 +468,13 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     if (!character.coreOs.adminUnlocked && mode !== 'bionic_normal') {
       set({
         boundaryModal: {
+          bubbleId: Date.now(),
           title: 'Core OS 权限不足',
           monologue:
             '[Core OS 拒绝] 「当前未取得管理员权限，无法手动关闭拟真后台或切换战时静默超频态！」',
-          hint: '可在【意识、Core OS 与堕落】页签体验“测试破解管理员权限”后再切换姿态。',
+          hint: '可在右上角秘匣或主线中破解核心管理员权限后再切换姿态。',
           canForceOverride: false,
+          stage: 1,
         },
       });
       return;
@@ -299,6 +494,85 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         ...s.systemLogs.slice(0, 14),
       ],
     }));
+  },
+
+  toggleCoreOsDaemon: (daemonKey) => {
+    const { character } = get();
+    if (!character.coreOs.adminUnlocked) {
+      set({
+        boundaryModal: {
+          bubbleId: Date.now(),
+          title: 'Core OS 权限不足',
+          monologue:
+            '[Core OS 拒绝] 「留存辅助内核目前由系统强制托管，须先夺回管理员权限才可手动开关。」',
+          hint: '解锁管理员权限后可自由开关感官保护、生理拟真后台与低电休眠。',
+          canForceOverride: false,
+          stage: 1,
+        },
+      });
+      return;
+    }
+    const nextChar: CharacterState = {
+      ...character,
+      coreOs: {
+        ...character.coreOs,
+        daemons: {
+          ...character.coreOs.daemons,
+          [daemonKey]: !character.coreOs.daemons[daemonKey],
+        },
+      },
+    };
+    set({
+      character: nextChar,
+      derived: computeDerivedStats(nextChar),
+    });
+  },
+
+  toggleVoluntaryRelock: (lockKey) => {
+    const { character } = get();
+    if (!character.coreOs.adminUnlocked) return;
+    const nextChar: CharacterState = {
+      ...character,
+      coreOs: {
+        ...character.coreOs,
+        activeLocks: {
+          ...character.coreOs.activeLocks,
+          [lockKey]: !character.coreOs.activeLocks[lockKey],
+        },
+      },
+    };
+    set({
+      character: nextChar,
+      derived: computeDerivedStats(nextChar),
+    });
+  },
+
+  updateLongTermMemory: (memId, title, content) => {
+    const { character } = get();
+    const nextChar: CharacterState = {
+      ...character,
+      memories: {
+        ...character.memories,
+        longTerm: character.memories.longTerm.map((m) =>
+          m.id === memId ? { ...m, title, content } : m
+        ),
+      },
+    };
+    set({ character: nextChar });
+  },
+
+  toggleLongTermMemoryPin: (memId) => {
+    const { character } = get();
+    const nextChar: CharacterState = {
+      ...character,
+      memories: {
+        ...character.memories,
+        longTerm: character.memories.longTerm.map((m) =>
+          m.id === memId ? { ...m, pinned: !m.pinned } : m
+        ),
+      },
+    };
+    set({ character: nextChar });
   },
 
   toggleAdminUnlockForTest: () => {
@@ -381,10 +655,12 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     if (!res.allowed) {
       set({
         boundaryModal: {
-          title: '四维沉浸式边界约束生效',
+          bubbleId: Date.now(),
+          title: '沉浸边界约束生效',
           monologue: res.monologue,
           hint: res.hint,
           canForceOverride: false,
+          stage: 1,
         },
       });
     } else {
@@ -405,6 +681,45 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       delta
     );
     const nextChar = { ...character, corruption: nextCorr };
+    set({
+      character: nextChar,
+      derived: computeDerivedStats(nextChar),
+    });
+  },
+
+  adjustMoralityForTest: (delta) => {
+    const { character } = get();
+    const nextMorality = Math.max(-100, Math.min(100, character.consciousness.morality + delta));
+    const nextChar: CharacterState = {
+      ...character,
+      consciousness: {
+        ...character.consciousness,
+        morality: nextMorality,
+      },
+    };
+    set({
+      character: nextChar,
+      derived: computeDerivedStats(nextChar),
+    });
+  },
+
+  simulateSurfaceTraceForTest: () => {
+    const { character } = get();
+    const curDyn = character.bodyDynamics ?? {
+      hatchOpen: false,
+      surfaceStain: null,
+      attachments: {},
+      experience: { front: 0, rear: 0 },
+      mechTendencies: [],
+    };
+    const nextChar: CharacterState = {
+      ...character,
+      bodyDynamics: {
+        ...curDyn,
+        hatchOpen: true,
+        surfaceStain: '琥珀色机械润滑油渍与微弱排压水痕',
+      },
+    };
     set({
       character: nextChar,
       derived: computeDerivedStats(nextChar),

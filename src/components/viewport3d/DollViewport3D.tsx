@@ -3,7 +3,7 @@ import { Canvas, useFrame } from '@react-three/fiber';
 import { useRef } from 'react';
 import * as THREE from 'three';
 import { useGameStore } from '../../store/useGameStore';
-import { VisualStyle } from '../../types/parts';
+import { getBodyFrameScale, VisualStyle } from '../../types/parts';
 
 const STYLE_COLOR: Record<VisualStyle, { color: string; emissive?: string }> = {
   raw_brass: { color: '#c49646' },
@@ -26,12 +26,7 @@ function ModularDollMesh() {
   const windKeyRef = useRef<THREE.Group>(null);
   const magicRingRef = useRef<THREE.Mesh>(null);
 
-  const frameScale =
-    derived.dominantFrame === 'petite'
-      ? 0.87
-      : derived.dominantFrame === 'tall'
-        ? 1.12
-        : 1.0;
+  const frameScale = getBodyFrameScale(derived.dominantFrame);
 
   const { chest, waist, hip, limb } = derived.bodyVolume;
   const torsoStyle =
@@ -41,7 +36,7 @@ function ModularDollMesh() {
   const headStyle = character.parts.skin_head_neck?.visualStyle ?? 'bionic_low';
   const leftArmStyle = character.parts.base_arm_left?.visualStyle ?? 'raw_brass';
   const rightArmStyle = character.parts.base_arm_right?.visualStyle ?? 'raw_brass';
-  const legStyle = character.parts.skel_leg_left?.visualStyle ?? 'raw_brass';
+  const legStyle = character.parts.base_leg_left?.visualStyle ?? 'raw_brass';
 
   const isStiff = derived.isConsciousStiff;
   const isOverclock = character.coreOs.mode === 'combat_overclock';

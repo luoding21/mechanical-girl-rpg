@@ -91,7 +91,12 @@ export function InteractiveWorldMap({
    * level 3: 区级/聚落片区（隐藏市级标签）
    * level 4: 街道与建筑群（隐藏区级标签，中小建筑为功能单元，大型建筑进入第5层内部图）
    */
-  const [mapLevel, setMapLevel] = useState<1 | 2 | 3 | 4>(1);
+  const [mapLevel, setMapLevel] = useState<1 | 2 | 3 | 4>(() => {
+    if (mode === 'select_start') return 1;
+    if (world.currentDistrictId) return 4;
+    if (world.currentCityId) return 3;
+    return 1;
+  });
   const [focusRegionId, setFocusRegionId] = useState<RegionId>(
     selectedStartRegion ?? world.currentRegionId
   );
@@ -99,6 +104,14 @@ export function InteractiveWorldMap({
   const [focusDistrictId, setFocusDistrictId] = useState<string>(
     selectedStartSubZone ?? world.currentDistrictId
   );
+
+  const jumpToCurrentLocation = () => {
+    setFocusRegionId(world.currentRegionId);
+    setFocusCityId(world.currentCityId);
+    setFocusDistrictId(world.currentDistrictId);
+    setMapLevel(world.currentDistrictId ? 4 : world.currentCityId ? 3 : 1);
+    setContextCard(null);
+  };
 
   const [zoom, setZoom] = useState(1.02);
   const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -588,7 +601,14 @@ export function InteractiveWorldMap({
                 }`}
               >
                 <div className="flex items-center justify-between gap-2 text-[10px] font-mono opacity-80">
-                  <span>{b.code}</span>
+                  <span className="flex items-center gap-1.5">
+                    {b.code}
+                    {isHere && (
+                      <span className="px-1.5 py-0.5 rounded-full bg-sky-500/25 border border-sky-400 text-sky-200 font-sans animate-pulse">
+                        ● 当前在此
+                      </span>
+                    )}
+                  </span>
                   {isLargeExplore ? (
                     <Swords className="w-3.5 h-3.5 text-rose-300" />
                   ) : isLargeStory ? (
@@ -662,6 +682,17 @@ export function InteractiveWorldMap({
             </>
           )}
         </span>
+
+        {mode === 'explore' && (
+          <button
+            type="button"
+            onClick={jumpToCurrentLocation}
+            title="回到当前所在精确位置"
+            className="ml-2 pl-2 border-l border-slate-700 text-sky-300 hover:text-sky-100 flex items-center gap-1"
+          >
+            <LocateFixed className="w-3.5 h-3.5" /> 定位
+          </button>
+        )}
 
         {mapLevel <= 2 && (
           <div className="flex items-center gap-1 ml-2 pl-2 border-l border-slate-700">

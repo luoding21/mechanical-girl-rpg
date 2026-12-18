@@ -29,13 +29,9 @@ export function getAnchorGrades(character: CharacterState): AnchorGrades {
   const magicCoreG = character.parts.magic_core?.gradeIndex ?? 1;
 
   const skeletons: Record<string, GradeIndex> = {
-    skel_head_neck: character.parts.skel_head_neck?.gradeIndex ?? 1,
     skel_torso: character.parts.skel_torso?.gradeIndex ?? 1,
+    chassis_waist: character.parts.chassis_waist?.gradeIndex ?? 1,
     skel_pelvis: character.parts.skel_pelvis?.gradeIndex ?? 1,
-    skel_arm_left: character.parts.skel_arm_left?.gradeIndex ?? 1,
-    skel_arm_right: character.parts.skel_arm_right?.gradeIndex ?? 1,
-    skel_leg_left: character.parts.skel_leg_left?.gradeIndex ?? 1,
-    skel_leg_right: character.parts.skel_leg_right?.gradeIndex ?? 1,
   };
 
   return {
@@ -72,7 +68,7 @@ export function evaluatePartCompatibility(
   if (
     part.slot === 'processing_core' ||
     part.slot === 'power_heart' ||
-    part.category === 'skeleton'
+    part.category === 'chassis'
   ) {
     return {
       partId: part.id,

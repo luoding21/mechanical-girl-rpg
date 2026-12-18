@@ -23,9 +23,11 @@ const origins: Record<OriginBackgroundId, [string, LucideIcon]> = {
 };
 
 const frames: Record<BodyFrame, [string, LucideIcon]> = {
-  petite: ['轻型侍从', Orbit],
-  standard: ['标准人偶', Cog],
-  tall: ['礼仪人偶', BatteryCharging],
+  tiny_loli: ['娇小幼态', Orbit],
+  petite_loli: ['纤巧萝莉', Orbit],
+  standard_girl: ['标准少女', Cog],
+  tall_maiden: ['修长少女', BatteryCharging],
+  mature_tall: ['高挑御姐', BatteryCharging],
 };
 
 function Venus() {
@@ -106,7 +108,7 @@ export function SoulSealingTerminal() {
   const [originBackgroundId, setOrigin] = useState<OriginBackgroundId>('port_mechanic');
   const [customOriginText, setCustomOriginText] = useState('');
   const [originDetailNote, setOriginDetailNote] = useState('');
-  const [startingFrame, setFrame] = useState<BodyFrame>('standard');
+  const [startingFrame, setFrame] = useState<BodyFrame>('standard_girl');
   const [startingRegionId, setRegion] = useState<RegionId>('port_nation');
   const [startingSubZoneId, setSubZone] = useState<string>('sz_r01_b');
   const [sealing, setSealing] = useState(false);

@@ -41,6 +41,81 @@ export function getCorruptionStageLabel(stage: CorruptionStage): string {
   }
 }
 
+export function getCorruptionPsychology(stage: CorruptionStage): string {
+  switch (stage) {
+    case 'stage1_defiance':
+      return '死守人类尊严与自我边界，视机械躯壳与服从协议为屈辱，严拒无胁迫的自贬与讨好。';
+    case 'stage2_cracks':
+      return '理性依旧抗拒，但在频繁机械求助（上链/注油/检修）与感官刺激中萌生难以启齿的羞耻悸动。';
+    case 'stage3_wavering':
+      return '人类骄傲与机械感官放大、顺从底层程序带来的轻松感之间剧烈撕裂动摇。';
+    case 'stage4_indulgence':
+      return '心理防线过半瓦解，逐渐接受精密造物身份并下意识依赖 Core OS 的规训与庇护。';
+    case 'stage5_compliance':
+      return '主动迎合并享受受控玩具人偶的定位，在伪装人类亲密时沉醉于真我错位的背德快感。';
+    case 'stage6_bliss_doll':
+      return '人类意识与底层程序彻底融合；即便夺回管理员权限，也会主动重开温柔顺从与感官协议。';
+  }
+}
+
+export interface MoralityProfile {
+  tierLabel: string;
+  toneColor: string;
+  summary: string;
+}
+
+/** 道德值（-100 ~ +100）7 档细分，与堕落度完全正交 */
+export function getMoralityProfile(morality: number): MoralityProfile {
+  const m = Math.max(-100, Math.min(100, Math.round(morality)));
+  if (m >= 75) {
+    return {
+      tierLabel: '仁慈守义',
+      toneColor: 'text-emerald-300',
+      summary: '极力维护弱者与无辜者，即便身处险境也难以冷眼旁观；坚决拒绝欺诈、窃取或伤及无辜。',
+    };
+  }
+  if (m >= 40) {
+    return {
+      tierLabel: '温和向善',
+      toneColor: 'text-teal-300',
+      summary: '守底线、讲道义，愿在力所能及范围内伸出援手，对灰市灰色手段心怀愧疚与抵触。',
+    };
+  }
+  if (m >= 15) {
+    return {
+      tierLabel: '守序克己',
+      toneColor: 'text-sky-300',
+      summary: '尚存人类社会的朴素同理心与规矩感，不主动害人，但危急时开始权衡自保。',
+    };
+  }
+  if (m >= -14) {
+    return {
+      tierLabel: '务实中立',
+      toneColor: 'text-slate-200',
+      summary: '以存续、获取部件与查明身世为核心考量；不无端作恶也不充当滥好人，能冷静接受灰市交易与伪造凭证。',
+    };
+  }
+  if (m >= -39) {
+    return {
+      tierLabel: '功利冷淡',
+      toneColor: 'text-amber-300',
+      summary: '同理心显著磨钝，习惯从利弊与价值衡量他人，为脱身或利益可坦然利用、欺骗外人。',
+    };
+  }
+  if (m >= -74) {
+    return {
+      tierLabel: '冷酷利己',
+      toneColor: 'text-orange-300',
+      summary: '视人类社会的伦理律法为束缚，为夺取高阶部件、消除隐患或报复敌对者可毫不犹豫下狠手。',
+    };
+  }
+  return {
+    tierLabel: '漠然残酷',
+    toneColor: 'text-rose-300',
+    summary: '彻底剥离对陌生生灵的共情，将外界生灵视作纯粹的阻力、资源或可随时舍弃的筹码。',
+  };
+}
+
 /** 堕落度对抗拒判定的线性心理防线修正（+12 ~ -30） */
 export function getCorruptionResistModifier(corruptionValue: number): number {
   const clamped = Math.max(0, Math.min(1000, corruptionValue));

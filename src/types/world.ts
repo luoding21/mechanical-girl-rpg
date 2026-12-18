@@ -150,7 +150,7 @@ export interface NpcProfile {
 }
 
 export interface WorldState {
-  time: { year: number; month: number; day: number; hour: number };
+  time: { year: number; month: number; day: number; hour: number; minute: number };
   currentRegionId: RegionId;
   currentCityId: string;
   currentDistrictId: string;

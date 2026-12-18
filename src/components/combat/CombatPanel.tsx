@@ -1,4 +1,4 @@
-import { Cpu, Flame, ShieldAlert, Sparkles, Swords } from 'lucide-react';
+import { Cpu, Droplets, Flame, ShieldAlert, Sparkles, Swords } from 'lucide-react';
 import { COMBAT_SKILL_CATALOG } from '../../engine/combat';
 import { useGameStore } from '../../store/useGameStore';
 import { DollViewport3D } from '../viewport3d/DollViewport3D';
@@ -13,6 +13,7 @@ export function CombatPanel() {
     resolveCombatAiNodeChoice,
     closeCombatAftermath,
     toggleCoreOsMode,
+    useMaintenanceAction,
   } = useGameStore();
 
   if (!combat) return null;
@@ -42,6 +43,21 @@ export function CombatPanel() {
             <Cpu className="w-3.5 h-3.5" />
             {character.coreOs.mode === 'combat_overclock' ? '切回拟真态' : '战时静默超频'}
           </button>
+          <button
+            type="button"
+            disabled={character.consumables.lubricantCans <= 0 || character.systems.lubrication >= 95}
+            onClick={() => useMaintenanceAction('lubricate')}
+            className="px-2.5 py-1 rounded border border-amber-500/50 bg-amber-950/40 hover:bg-amber-900/50 text-amber-200 flex items-center gap-1 disabled:opacity-35"
+          >
+            <Droplets className="w-3.5 h-3.5" />
+            紧急注油 ({character.consumables.lubricantCans})
+          </button>
+          {character.systems.magicInstalled && (
+            <span className="px-2 py-1 rounded border border-violet-500/40 bg-violet-950/40 text-violet-200 flex items-center gap-1">
+              <Sparkles className="w-3 h-3" />
+              MP {character.systems.mp}/{character.systems.mpMax}
+            </span>
+          )}
         </div>
       </div>
 

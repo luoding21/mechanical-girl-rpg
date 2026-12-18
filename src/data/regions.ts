@@ -643,7 +643,7 @@ export function createInteriorMapByTemplate(templateId: string, buildingId: stri
 
 export function createInitialWorldState(): WorldState {
   return {
-    time: { year: 1247, month: 4, day: 12, hour: 10 },
+    time: { year: 1247, month: 4, day: 12, hour: 10, minute: 0 },
     currentRegionId: 'port_nation',
     currentCityId: 'city_r01_c01',
     currentDistrictId: 'dist_r01_c01_d02',

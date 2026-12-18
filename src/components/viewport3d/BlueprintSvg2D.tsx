@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useGameStore } from '../../store/useGameStore';
+import { getBodyFrameScale } from '../../types/parts';
 
 type XrayLayer = 'clothing' | 'bionic_skin' | 'base_mech' | 'deep_skeleton';
 
@@ -20,8 +21,7 @@ export function BlueprintSvg2D() {
     return '#38bdf8';
   };
 
-  const heightScale =
-    derived.dominantFrame === 'petite' ? 0.9 : derived.dominantFrame === 'tall' ? 1.07 : 1.0;
+  const heightScale = getBodyFrameScale(derived.dominantFrame);
 
   return (
     <div className="w-full h-[460px] rounded-lg border border-brass-500/35 bg-[#090e18] p-3 flex flex-col">
@@ -101,7 +101,7 @@ export function BlueprintSvg2D() {
               height="120"
               rx="9"
               fill="#0f172a"
-              stroke={wearColor(character.parts.skel_leg_left?.wearPercent)}
+              stroke={wearColor(character.parts.base_leg_left?.wearPercent)}
               strokeWidth="2"
             />
             <rect
@@ -111,7 +111,7 @@ export function BlueprintSvg2D() {
               height="120"
               rx="9"
               fill="#0f172a"
-              stroke={wearColor(character.parts.skel_leg_right?.wearPercent)}
+              stroke={wearColor(character.parts.base_leg_right?.wearPercent)}
               strokeWidth="2"
             />
 
